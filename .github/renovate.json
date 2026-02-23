@@ -6,5 +6,8 @@
     ":separatePatchReleases",
     ":separateMultipleMajorReleases"
   ],
+  "allowedUnsafeExecutions": [
+    "gradleWrapper"
+  ],
   "rebaseWhen": "auto"
 }
