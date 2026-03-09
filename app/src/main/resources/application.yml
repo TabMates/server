@@ -75,6 +75,15 @@ spring:
           starttls:
             enable: true
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "health"
+  endpoint:
+    health:
+      show-details: never
+
 jwt:
     secret: ${TABMATES_JWT_SECRET}
 
