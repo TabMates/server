@@ -1,42 +1,83 @@
 name: PR Build
 
 on:
-  pull_request:
-    branches:
-      - main
   push:
     branches:
       - main
-
-permissions:
-  contents: read
+  pull_request:
+    branches:
+      - main
 
 jobs:
+  code_formatting:
+    name: Check Code Format
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    permissions:
+      actions: read
+      contents: read
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+
+      - name: Set up Java 21 (Temurin)
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      # Unified Gradle caching: handles ~/.gradle/caches, ~/.gradle/wrapper,
+      # the local build cache, and the configuration cache in one step.
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Check Code Format
+        run: ./gradlew ktlintCheck --no-daemon --stacktrace
+
   build:
     name: Build & Test
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    needs: code_formatting
+
+    permissions:
+      actions: read
+      contents: read
 
     steps:
-      - name: Checkout code
+      - name: Checkout Repository
         uses: actions/checkout@v6
 
-      - name: Set up JDK 21
+      - name: Set up Java 21 (Temurin)
         uses: actions/setup-java@v5
         with:
-          java-version: '21'
           distribution: 'temurin'
+          java-version: '21'
 
+      # Unified Gradle caching — reads the cache written by the formatting job
+      # on PRs; pushes an updated cache on main.
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
       - name: Build with Gradle
-        run: ./gradlew build --no-daemon
+        run: |
+          set -o pipefail
+          ./gradlew build --no-daemon --stacktrace 2>&1 | tee build_log.txt
 
-      - name: Run KtLint check
-        run: ./gradlew ktlintCheck --no-daemon
+      - name: Check compiler warnings against baseline
+        run: bash .github/check-compiler-warnings.sh build_log.txt
 
       - name: Upload build reports
         if: always()
