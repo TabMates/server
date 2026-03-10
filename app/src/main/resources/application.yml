@@ -64,9 +64,9 @@ spring:
           multiplier: 2
 
   mail:
-    host: live.smtp.mailtrap.io
-    username: smtp@mailtrap.io
-    password: ${SMPT_API_KEY}
+    host: ${SMTP_HOST}
+    username: ${SMTP_USERNAME}
+    password: ${SMTP_PASSWORD}
     port: 587
     properties:
       mail:
@@ -89,7 +89,7 @@ jwt:
 
 tabmates:
   email:
-    from: account@tabmates.de
+    from: ${SMTP_USERNAME}
     verification:
       expiry-hours: 24
     reset-password:
