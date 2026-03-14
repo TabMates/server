@@ -10,6 +10,7 @@ nginx:
   require-proxy: false
 
 tabmates:
+  api-key: "dev-api-key"
   email:
     url: "http://localhost:8080/"
   rate-limit:

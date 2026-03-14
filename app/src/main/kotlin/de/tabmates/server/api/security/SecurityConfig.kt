@@ -16,6 +16,7 @@ class SecurityConfig {
     @Bean
     fun filterChain(
         httpSecurity: HttpSecurity,
+        apiKeyFilter: ApiKeyFilter,
         jwtAuthFilter: JwtAuthFilter,
     ): SecurityFilterChain {
         return httpSecurity
@@ -39,7 +40,8 @@ class SecurityConfig {
                     ).permitAll()
                     .anyRequest()
                     .authenticated()
-            }.addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter::class.java)
+            }.addFilterBefore(apiKeyFilter, UsernamePasswordAuthenticationFilter::class.java)
+            .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter::class.java)
             .exceptionHandling { configurer ->
                 configurer
                     .authenticationEntryPoint(HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
