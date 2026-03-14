@@ -10,6 +10,7 @@ nginx:
   require-proxy: true
 
 tabmates:
+  api-key: ${TABMATES_API_KEY}
   email:
     url: ${TABMATES_EMAIL_URL}
   rate-limit:
