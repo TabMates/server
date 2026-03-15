@@ -1,5 +1,6 @@
 package de.tabmates.server.api.security
 
+import de.tabmates.server.user.api.config.ApiKeyFilter
 import de.tabmates.server.user.api.config.JwtAuthFilter
 import jakarta.servlet.DispatcherType
 import org.springframework.context.annotation.Bean
