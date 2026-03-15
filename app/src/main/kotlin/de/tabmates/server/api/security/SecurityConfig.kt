@@ -30,13 +30,13 @@ class SecurityConfig {
                     .permitAll()
                     .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html")
                     .permitAll()
-                    .requestMatchers("/api/auth/**")
-                    .permitAll()
                     .requestMatchers(
                         "/api/auth/change-password",
                         "/api/auth/change-username",
                         "/api/auth/migrate-to-registered",
                     ).authenticated()
+                    .requestMatchers("/api/auth/**")
+                    .permitAll()
                     .dispatcherTypeMatchers(
                         DispatcherType.ERROR,
                         DispatcherType.FORWARD,
