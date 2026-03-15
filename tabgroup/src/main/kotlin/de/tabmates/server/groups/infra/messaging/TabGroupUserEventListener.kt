@@ -39,6 +39,13 @@ class TabGroupUserEventListener(
                 )
             }
 
+            is UserEvent.UsernameUpdated -> {
+                groupParticipantService.updateParticipantUsername(
+                    userId = event.userId,
+                    newUsername = event.newUsername,
+                )
+            }
+
             else -> {
                 Unit
             }

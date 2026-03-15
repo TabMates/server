@@ -47,4 +47,11 @@ sealed class UserEvent(
         val username: String,
         override val eventKey: String = UserEventConstants.USER_ANONYMOUS_CREATED,
     ) : UserEvent(), TabMatesEvent
+
+    data class UsernameUpdated(
+        val userId: UserId,
+        val oldUsername: String,
+        val newUsername: String,
+        override val eventKey: String = UserEventConstants.USER_USERNAME_UPDATED,
+    ) : UserEvent(), TabMatesEvent
 }

@@ -4,6 +4,7 @@ import de.tabmates.server.common.api.util.requestedUserId
 import de.tabmates.server.user.api.config.IpRateLimit
 import de.tabmates.server.user.api.dto.AuthenticatedUserDto
 import de.tabmates.server.user.api.dto.ChangePasswordRequest
+import de.tabmates.server.user.api.dto.ChangeUsernameRequest
 import de.tabmates.server.user.api.dto.EmailRequest
 import de.tabmates.server.user.api.dto.LoginAnonymousRequest
 import de.tabmates.server.user.api.dto.LoginRequest
@@ -18,6 +19,7 @@ import de.tabmates.server.user.infra.ratelimiting.EmailRateLimiter
 import de.tabmates.server.user.service.AuthService
 import de.tabmates.server.user.service.EmailVerificationService
 import de.tabmates.server.user.service.PasswordResetService
+import de.tabmates.server.user.service.UserProfileService
 import jakarta.validation.Valid
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
@@ -34,6 +36,7 @@ class AuthController(
     private val emailVerificationService: EmailVerificationService,
     private val passwordResetService: PasswordResetService,
     private val emailRateLimiter: EmailRateLimiter,
+    private val userProfileService: UserProfileService,
 ) {
     @PostMapping("/register")
     @IpRateLimit(
@@ -177,5 +180,16 @@ class AuthController(
             oldPassword = body.oldPassword,
             newPassword = body.newPassword,
         )
+    }
+
+    @PostMapping("/change-username")
+    fun changeUsername(
+        @Valid @RequestBody body: ChangeUsernameRequest,
+    ): UserDto {
+        return userProfileService
+            .changeUsername(
+                userId = requestedUserId,
+                newUsername = body.username,
+            ).toUserDto()
     }
 }
