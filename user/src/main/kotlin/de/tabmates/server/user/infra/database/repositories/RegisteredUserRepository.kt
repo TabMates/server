@@ -6,9 +6,4 @@ import org.springframework.data.jpa.repository.JpaRepository
 
 interface RegisteredUserRepository : JpaRepository<RegisteredUserEntity, UserId> {
     fun findByEmail(email: String): RegisteredUserEntity?
-
-    fun findByEmailOrUsername(
-        email: String,
-        username: String,
-    ): RegisteredUserEntity?
 }

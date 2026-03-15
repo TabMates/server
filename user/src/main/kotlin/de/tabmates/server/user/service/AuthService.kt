@@ -43,11 +43,7 @@ class AuthService(
         password: String,
     ): User {
         val trimmedEmail = email.trim()
-        val user =
-            registeredUserRepository.findByEmailOrUsername(
-                email = trimmedEmail,
-                username = username.trim(),
-            )
+        val user = registeredUserRepository.findByEmail(email = trimmedEmail)
         if (user != null) {
             throw UserAlreadyExistsException()
         }
