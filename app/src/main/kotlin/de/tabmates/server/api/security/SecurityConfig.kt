@@ -32,7 +32,7 @@ class SecurityConfig {
                     .permitAll()
                     .requestMatchers("/api/auth/**")
                     .permitAll()
-                    .requestMatchers("/api/auth/change-password")
+                    .requestMatchers("/api/auth/change-password", "/api/auth/change-username")
                     .authenticated()
                     .dispatcherTypeMatchers(
                         DispatcherType.ERROR,

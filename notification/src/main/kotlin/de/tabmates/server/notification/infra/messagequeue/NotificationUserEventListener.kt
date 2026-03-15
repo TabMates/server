@@ -46,6 +46,7 @@ class NotificationUserEventListener(
 
             is UserEvent.Verified,
             is UserEvent.AnonymousUserCreated,
+            is UserEvent.UsernameUpdated,
             -> {
                 Unit
             }
