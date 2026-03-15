@@ -1,4 +1,4 @@
-package de.tabmates.server.api.security
+package de.tabmates.server.user.api.config
 
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
