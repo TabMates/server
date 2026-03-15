@@ -8,6 +8,7 @@ import de.tabmates.server.user.api.dto.ChangeUsernameRequest
 import de.tabmates.server.user.api.dto.EmailRequest
 import de.tabmates.server.user.api.dto.LoginAnonymousRequest
 import de.tabmates.server.user.api.dto.LoginRequest
+import de.tabmates.server.user.api.dto.MigrateToRegisteredRequest
 import de.tabmates.server.user.api.dto.RefreshRequest
 import de.tabmates.server.user.api.dto.RegisterAnonymousRequest
 import de.tabmates.server.user.api.dto.RegisterRequest
@@ -67,6 +68,18 @@ class AuthController(
         return authService
             .registerAnonymous(
                 username = body.username,
+                password = body.password,
+            ).toUserDto()
+    }
+
+    @PostMapping("/migrate-to-registered")
+    fun migrateAnonymous(
+        @Valid @RequestBody body: MigrateToRegisteredRequest,
+    ): UserDto {
+        return authService
+            .migrateAnonymousToRegistered(
+                userId = requestedUserId,
+                email = body.email,
                 password = body.password,
             ).toUserDto()
     }

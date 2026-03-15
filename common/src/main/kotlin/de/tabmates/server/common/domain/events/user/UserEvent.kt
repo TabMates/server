@@ -54,4 +54,12 @@ sealed class UserEvent(
         val newUsername: String,
         override val eventKey: String = UserEventConstants.USER_USERNAME_UPDATED,
     ) : UserEvent(), TabMatesEvent
+
+    data class AnonymousToRegisteredMigrated(
+        val userId: UserId,
+        val email: String,
+        val username: String,
+        val verificationToken: String,
+        override val eventKey: String = UserEventConstants.USER_ANONYMOUS_TO_REGISTERED_MIGRATED,
+    ) : UserEvent(), TabMatesEvent
 }

@@ -9,4 +9,5 @@ object UserEventConstants {
     const val USER_REQUEST_RESET_PASSWORD = "user.request_reset_password"
     const val USER_ANONYMOUS_CREATED = "user.anonymous_created"
     const val USER_USERNAME_UPDATED = "user.username_updated"
+    const val USER_ANONYMOUS_TO_REGISTERED_MIGRATED = "user.anonymous_to_registered_migrated"
 }

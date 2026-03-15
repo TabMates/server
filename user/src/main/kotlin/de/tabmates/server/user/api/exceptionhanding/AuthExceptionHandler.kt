@@ -5,6 +5,7 @@ import de.tabmates.server.user.domain.exception.InvalidCredentialsException
 import de.tabmates.server.user.domain.exception.RateLimitException
 import de.tabmates.server.user.domain.exception.SamePasswordException
 import de.tabmates.server.user.domain.exception.UserAlreadyExistsException
+import de.tabmates.server.user.domain.exception.UserNotAnonymousException
 import de.tabmates.server.user.domain.exception.UserNotFoundException
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -20,6 +21,14 @@ class AuthExceptionHandler {
     fun onUserAlreadyExists(e: UserAlreadyExistsException) =
         mapOf(
             "code" to "USER_ALREADY_EXISTS",
+            "message" to e.message,
+        )
+
+    @ExceptionHandler(UserNotAnonymousException::class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    fun onUserNotAnonymous(e: UserNotAnonymousException) =
+        mapOf(
+            "code" to "USER_NOT_ANONYMOUS",
             "message" to e.message,
         )
 

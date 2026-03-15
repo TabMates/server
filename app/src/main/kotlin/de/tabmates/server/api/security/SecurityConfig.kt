@@ -32,8 +32,11 @@ class SecurityConfig {
                     .permitAll()
                     .requestMatchers("/api/auth/**")
                     .permitAll()
-                    .requestMatchers("/api/auth/change-password", "/api/auth/change-username")
-                    .authenticated()
+                    .requestMatchers(
+                        "/api/auth/change-password",
+                        "/api/auth/change-username",
+                        "/api/auth/migrate-to-registered",
+                    ).authenticated()
                     .dispatcherTypeMatchers(
                         DispatcherType.ERROR,
                         DispatcherType.FORWARD,
