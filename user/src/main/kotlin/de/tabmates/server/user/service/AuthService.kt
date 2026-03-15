@@ -12,6 +12,7 @@ import de.tabmates.server.user.domain.exception.UserNotAnonymousException
 import de.tabmates.server.user.domain.exception.UserNotFoundException
 import de.tabmates.server.user.domain.model.AuthenticatedUser
 import de.tabmates.server.user.domain.model.User
+import de.tabmates.server.user.domain.model.UserType
 import de.tabmates.server.user.infra.database.entities.AnonymousUserEntity
 import de.tabmates.server.user.infra.database.entities.RefreshTokenEntity
 import de.tabmates.server.user.infra.database.entities.RegisteredUserEntity
@@ -212,24 +213,27 @@ class AuthService(
 
         val trimmedEmail = email.trim()
 
-        val existingUser = registeredUserRepository.findByEmail(email = trimmedEmail)
+        val existingUser =
+            registeredUserRepository.findByEmail(email = trimmedEmail)
+                ?: registeredUserRepository.findByIdOrNull(userId)
         if (existingUser != null) {
             throw UserAlreadyExistsException()
         }
 
         anonymousUserRepository.deleteById(userId)
-        anonymousUserRepository.flush()
 
+        // saveAndFlush() doesn't work here and throws a StaleObjectStateException
+        // as the entities id isn't null. That's why we need to insert the entity
+        // directly and then fetch it again.
+        registeredUserRepository.insertWithId(
+            id = userId,
+            email = trimmedEmail,
+            username = anonymousUser.username,
+            hashedPassword = passwordEncoder.encode(password),
+        )
         val savedUser =
-            registeredUserRepository
-                .saveAndFlush(
-                    RegisteredUserEntity(
-                        id = userId,
-                        email = trimmedEmail,
-                        username = anonymousUser.username,
-                        hashedPassword = passwordEncoder.encode(password),
-                    ),
-                ).toUser()
+            registeredUserRepository.findByEmail(trimmedEmail)?.toUser()
+                ?: throw UserNotFoundException()
 
         refreshTokenRepository.deleteByUserId(userId)
 
