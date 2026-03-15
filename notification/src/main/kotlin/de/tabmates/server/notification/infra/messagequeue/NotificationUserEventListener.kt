@@ -44,6 +44,15 @@ class NotificationUserEventListener(
                 )
             }
 
+            is UserEvent.AnonymousToRegisteredMigrated -> {
+                emailService.sendVerificationEmail(
+                    email = event.email,
+                    username = event.username,
+                    userId = event.userId,
+                    token = event.verificationToken,
+                )
+            }
+
             is UserEvent.Verified,
             is UserEvent.AnonymousUserCreated,
             is UserEvent.UsernameUpdated,

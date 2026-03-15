@@ -2,6 +2,7 @@ package de.tabmates.server.groups.service
 
 import de.tabmates.server.common.domain.type.UserId
 import de.tabmates.server.groups.domain.model.GroupParticipant
+import de.tabmates.server.groups.infra.database.entities.UserTypeDatabase
 import de.tabmates.server.groups.infra.database.mappers.toGroupParticipant
 import de.tabmates.server.groups.infra.database.mappers.toGroupParticipantEntity
 import de.tabmates.server.groups.infra.database.repositories.GroupParticipantRepository
@@ -13,7 +14,9 @@ import org.springframework.transaction.annotation.Transactional
 class GroupParticipantService(
     private val groupParticipantRepository: GroupParticipantRepository,
 ) {
+    @Transactional
     fun createGroupParticipant(groupParticipant: GroupParticipant) {
+        if (groupParticipantRepository.existsById(groupParticipant.userId)) return
         groupParticipantRepository.save(
             groupParticipant.toGroupParticipantEntity(),
         )
@@ -30,6 +33,19 @@ class GroupParticipantService(
     ) {
         val entity = groupParticipantRepository.findByIdOrNull(userId) ?: return
         entity.username = newUsername
+        groupParticipantRepository.save(entity)
+    }
+
+    @Transactional
+    fun updateParticipantOnMigration(
+        userId: UserId,
+        email: String,
+        username: String,
+    ) {
+        val entity = groupParticipantRepository.findByIdOrNull(userId) ?: return
+        entity.email = email
+        entity.username = username
+        entity.userType = UserTypeDatabase.REGISTERED
         groupParticipantRepository.save(entity)
     }
 }

@@ -8,6 +8,7 @@ import de.tabmates.server.common.service.JwtService
 import de.tabmates.server.user.domain.exception.EmailNotVerifiedException
 import de.tabmates.server.user.domain.exception.InvalidCredentialsException
 import de.tabmates.server.user.domain.exception.UserAlreadyExistsException
+import de.tabmates.server.user.domain.exception.UserNotAnonymousException
 import de.tabmates.server.user.domain.exception.UserNotFoundException
 import de.tabmates.server.user.domain.model.AuthenticatedUser
 import de.tabmates.server.user.domain.model.User
@@ -197,6 +198,54 @@ class AuthService(
             accessToken = newAccessToken,
             refreshToken = newRefreshToken,
         )
+    }
+
+    @Transactional
+    fun migrateAnonymousToRegistered(
+        userId: UserId,
+        email: String,
+        password: String,
+    ): User {
+        val anonymousUser =
+            anonymousUserRepository.findByIdOrNull(userId)
+                ?: throw UserNotAnonymousException()
+
+        val trimmedEmail = email.trim()
+
+        val existingUser = registeredUserRepository.findByEmail(email = trimmedEmail)
+        if (existingUser != null) {
+            throw UserAlreadyExistsException()
+        }
+
+        anonymousUserRepository.deleteById(userId)
+        anonymousUserRepository.flush()
+
+        val savedUser =
+            registeredUserRepository
+                .saveAndFlush(
+                    RegisteredUserEntity(
+                        id = userId,
+                        email = trimmedEmail,
+                        username = anonymousUser.username,
+                        hashedPassword = passwordEncoder.encode(password),
+                    ),
+                ).toUser()
+
+        refreshTokenRepository.deleteByUserId(userId)
+
+        val emailToken = emailVerificationService.createVerificationToken(trimmedEmail)
+
+        eventPublisher.publish(
+            event =
+                UserEvent.AnonymousToRegisteredMigrated(
+                    userId = savedUser.id,
+                    email = savedUser.email!!,
+                    username = savedUser.username,
+                    verificationToken = emailToken.token,
+                ),
+        )
+
+        return savedUser
     }
 
     @Transactional

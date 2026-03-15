@@ -46,6 +46,14 @@ class TabGroupUserEventListener(
                 )
             }
 
+            is UserEvent.AnonymousToRegisteredMigrated -> {
+                groupParticipantService.updateParticipantOnMigration(
+                    userId = event.userId,
+                    email = event.email,
+                    username = event.username,
+                )
+            }
+
             else -> {
                 Unit
             }
