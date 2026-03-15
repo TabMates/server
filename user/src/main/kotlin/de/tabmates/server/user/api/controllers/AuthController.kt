@@ -73,6 +73,11 @@ class AuthController(
     }
 
     @PostMapping("/migrate-to-registered")
+    @IpRateLimit(
+        requests = 10,
+        duration = 1L,
+        unit = TimeUnit.HOURS,
+    )
     fun migrateAnonymous(
         @Valid @RequestBody body: MigrateToRegisteredRequest,
     ): UserDto {
@@ -196,6 +201,11 @@ class AuthController(
     }
 
     @PostMapping("/change-username")
+    @IpRateLimit(
+        requests = 10,
+        duration = 1L,
+        unit = TimeUnit.HOURS,
+    )
     fun changeUsername(
         @Valid @RequestBody body: ChangeUsernameRequest,
     ): UserDto {
