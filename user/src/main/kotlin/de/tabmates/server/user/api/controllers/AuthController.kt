@@ -189,7 +189,7 @@ class AuthController(
         return userProfileService
             .changeUsername(
                 userId = requestedUserId,
-                newUsername = body.username,
+                newUsername = body.newUsername,
             ).toUserDto()
     }
 }
