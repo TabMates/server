@@ -20,6 +20,7 @@ class ApiKeyFilter(
                 "/actuator/health",
                 "/v3/api-docs",
                 "/swagger-ui",
+                "/api/auth/verify",
             )
     }
 
