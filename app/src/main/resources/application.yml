@@ -8,6 +8,8 @@ spring:
 
   data:
     redis:
+      repositories:
+        enabled: false
       host: "${REDIS_HOST}"
       password: "${REDIS_PASSWORD}"
       username: "default"
