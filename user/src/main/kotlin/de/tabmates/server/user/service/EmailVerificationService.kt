@@ -25,19 +25,20 @@ class EmailVerificationService(
 ) {
     @Transactional
     fun resendVerificationEmail(email: String) {
-        val token = createVerificationToken(email)
+        // Silent return when email is not found — do NOT expose whether the address is registered
+        val userEntity = registeredUserRepository.findByEmail(email) ?: return
 
-        if (token.user.hasVerifiedEmail) {
-            return
-        }
+        if (userEntity.hasVerifiedEmail) return
+
+        val plaintextToken = createVerificationToken(email)
 
         eventPublisher.publish(
             event =
                 UserEvent.RequestResendVerification(
-                    userId = token.user.id,
-                    email = token.user.email!!,
-                    username = token.user.username,
-                    verificationToken = token.token,
+                    userId = userEntity.id!!,
+                    email = userEntity.email,
+                    username = userEntity.username,
+                    verificationToken = plaintextToken,
                 ),
         )
     }
