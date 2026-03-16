@@ -96,7 +96,7 @@ class AuthController(
         unit = TimeUnit.HOURS,
     )
     fun login(
-        @RequestBody body: LoginRequest,
+        @Valid @RequestBody body: LoginRequest,
     ): AuthenticatedUserDto {
         return authService
             .login(
@@ -112,7 +112,7 @@ class AuthController(
         unit = TimeUnit.HOURS,
     )
     fun loginAnonymous(
-        @RequestBody body: LoginAnonymousRequest,
+        @Valid @RequestBody body: LoginAnonymousRequest,
     ): AuthenticatedUserDto {
         return authService
             .loginAnonymous(
@@ -128,7 +128,7 @@ class AuthController(
         unit = TimeUnit.HOURS,
     )
     fun refreshToken(
-        @RequestBody body: RefreshRequest,
+        @Valid @RequestBody body: RefreshRequest,
     ): AuthenticatedUserDto {
         return authService
             .refresh(refreshToken = body.refreshToken)
@@ -137,7 +137,7 @@ class AuthController(
 
     @PostMapping("/logout")
     fun logout(
-        @RequestBody body: RefreshRequest,
+        @Valid @RequestBody body: RefreshRequest,
     ) {
         authService.logout(refreshToken = body.refreshToken)
     }
@@ -174,9 +174,11 @@ class AuthController(
     fun forgotPassword(
         @Valid @RequestBody body: EmailRequest,
     ) {
-        passwordResetService.requestPasswordReset(
-            email = body.email,
-        )
+        emailRateLimiter.withRateLimit(email = body.email) {
+            passwordResetService.requestPasswordReset(
+                email = body.email,
+            )
+        }
     }
 
     @PostMapping("/reset-password")

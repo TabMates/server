@@ -8,7 +8,7 @@ import org.springframework.data.jpa.repository.Query
 import java.time.Instant
 
 interface EmailVerificationTokenRepository : JpaRepository<EmailVerificationTokenEntity, Long> {
-    fun findByToken(token: String): EmailVerificationTokenEntity?
+    fun findByHashedToken(hashedToken: String): EmailVerificationTokenEntity?
 
     fun deleteByExpiresAtLessThan(now: Instant)
 

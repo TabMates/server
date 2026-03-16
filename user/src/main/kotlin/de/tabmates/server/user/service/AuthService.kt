@@ -12,7 +12,6 @@ import de.tabmates.server.user.domain.exception.UserNotAnonymousException
 import de.tabmates.server.user.domain.exception.UserNotFoundException
 import de.tabmates.server.user.domain.model.AuthenticatedUser
 import de.tabmates.server.user.domain.model.User
-import de.tabmates.server.user.domain.model.UserType
 import de.tabmates.server.user.infra.database.entities.AnonymousUserEntity
 import de.tabmates.server.user.infra.database.entities.RefreshTokenEntity
 import de.tabmates.server.user.infra.database.entities.RegisteredUserEntity

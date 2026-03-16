@@ -65,6 +65,14 @@ class TabGroupWebSocketHandler(
                     return
                 }
 
+        // Validate the access token BEFORE extracting the user ID.
+        // Without this check, expired or refresh tokens could establish a session.
+        if (!jwtService.validateAccessToken(authHeader)) {
+            logger.warn("Session ${session.id} was closed due to invalid or expired access token")
+            session.close(CloseStatus.SERVER_ERROR.withReason("Authentication failed"))
+            return
+        }
+
         val userId = jwtService.getUserIdFromToken(authHeader)
 
         val userSession =
@@ -145,6 +153,21 @@ class TabGroupWebSocketHandler(
         session: WebSocketSession,
         message: TextMessage,
     ) {
+        if (message.payloadLength > MAX_INCOMING_MESSAGE_BYTES) {
+            logger.warn(
+                "Oversized message (${message.payloadLength} bytes) from session ${session.id}; closing",
+            )
+            sendError(
+                session = session,
+                error =
+                    ErrorDto(
+                        code = "MESSAGE_TOO_LARGE",
+                        message = "Message payload exceeds the maximum allowed size",
+                    ),
+            )
+            return
+        }
+
         logger.debug("Received message: ${message.payload} from session: ${session.id}")
 
         val userSession =
@@ -504,5 +527,6 @@ class TabGroupWebSocketHandler(
     companion object {
         private const val PING_INTERVAL_MS = 30_000L
         private const val PONG_TIMEOUT_MS = 60_000L
+        private const val MAX_INCOMING_MESSAGE_BYTES = 65_536 // 64 KB
     }
 }

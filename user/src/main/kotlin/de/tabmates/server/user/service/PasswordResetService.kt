@@ -12,6 +12,7 @@ import de.tabmates.server.user.infra.database.repositories.PasswordResetTokenRep
 import de.tabmates.server.user.infra.database.repositories.RefreshTokenRepository
 import de.tabmates.server.user.infra.database.repositories.RegisteredUserRepository
 import de.tabmates.server.user.infra.security.PasswordEncoder
+import de.tabmates.server.user.infra.security.TokenGenerator
 import jakarta.transaction.Transactional
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.data.repository.findByIdOrNull
@@ -35,9 +36,13 @@ class PasswordResetService(
 
         passwordResetTokenRepository.invalidateActiveTokensForUser(user)
 
+        val plaintextToken = TokenGenerator.generateSecureToken()
+        val hashedToken = TokenGenerator.hashToken(plaintextToken)
+
         val token =
             PasswordResetTokenEntity(
                 user = user,
+                hashedToken = hashedToken,
                 expiresAt = Instant.now().plus(expiryMinutes, ChronoUnit.MINUTES),
             )
         passwordResetTokenRepository.save(token)
@@ -48,7 +53,7 @@ class PasswordResetService(
                     userId = user.id!!,
                     email = user.email,
                     username = user.username,
-                    passwordResetToken = token.token,
+                    passwordResetToken = plaintextToken,
                     expiresInMinutes = expiryMinutes,
                 ),
         )
@@ -59,8 +64,9 @@ class PasswordResetService(
         token: String,
         newPassword: String,
     ) {
+        val hashedToken = TokenGenerator.hashToken(token)
         val resetToken =
-            passwordResetTokenRepository.findByToken(token)
+            passwordResetTokenRepository.findByHashedToken(hashedToken)
                 ?: throw InvalidTokenException("Invalid password reset token")
 
         if (resetToken.isUsed) {

@@ -41,8 +41,6 @@ spring:
     properties:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
-        format_sql: true
-        show_sql: true
 
   rabbitmq:
     host: ${RABBITMQ_HOST}
@@ -74,6 +72,7 @@ spring:
           auth: true
           starttls:
             enable: true
+            required: true
 
 management:
   endpoints:
