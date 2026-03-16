@@ -174,9 +174,11 @@ class AuthController(
     fun forgotPassword(
         @Valid @RequestBody body: EmailRequest,
     ) {
-        passwordResetService.requestPasswordReset(
-            email = body.email,
-        )
+        emailRateLimiter.withRateLimit(email = body.email) {
+            passwordResetService.requestPasswordReset(
+                email = body.email,
+            )
+        }
     }
 
     @PostMapping("/reset-password")
