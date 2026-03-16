@@ -65,6 +65,14 @@ class TabGroupWebSocketHandler(
                     return
                 }
 
+        // Validate the access token BEFORE extracting the user ID.
+        // Without this check, expired or refresh tokens could establish a session.
+        if (!jwtService.validateAccessToken(authHeader)) {
+            logger.warn("Session ${session.id} was closed due to invalid or expired access token")
+            session.close(CloseStatus.SERVER_ERROR.withReason("Authentication failed"))
+            return
+        }
+
         val userId = jwtService.getUserIdFromToken(authHeader)
 
         val userSession =
