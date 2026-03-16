@@ -1,6 +1,5 @@
 package de.tabmates.server.user.infra.database.entities
 
-import de.tabmates.server.user.infra.security.TokenGenerator
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.FetchType
@@ -19,7 +18,7 @@ import java.time.Instant
     name = "email_verification_tokens",
     schema = "user_service",
     indexes = [
-        Index(name = "idx_email_verification_token_token", columnList = "token"),
+        Index(name = "idx_email_verification_token_token", columnList = "hashed_token"),
     ],
 )
 class EmailVerificationTokenEntity(
@@ -27,7 +26,7 @@ class EmailVerificationTokenEntity(
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     var id: Long = 0,
     @Column(nullable = false, unique = true)
-    var token: String = TokenGenerator.generateSecureToken(),
+    var hashedToken: String,
     @Column(nullable = false)
     var expiresAt: Instant,
     @ManyToOne(fetch = FetchType.LAZY)

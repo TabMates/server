@@ -8,7 +8,7 @@ import org.springframework.data.jpa.repository.Query
 import java.time.Instant
 
 interface PasswordResetTokenRepository : JpaRepository<PasswordResetTokenEntity, Long> {
-    fun findByToken(token: String): PasswordResetTokenEntity?
+    fun findByHashedToken(hashedToken: String): PasswordResetTokenEntity?
 
     fun deleteByExpiresAtLessThan(now: Instant)
 

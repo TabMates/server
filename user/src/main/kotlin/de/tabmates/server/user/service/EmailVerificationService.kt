@@ -6,9 +6,11 @@ import de.tabmates.server.common.infra.messagequeue.EventPublisher
 import de.tabmates.server.user.domain.exception.UserNotFoundException
 import de.tabmates.server.user.domain.model.EmailVerificationToken
 import de.tabmates.server.user.infra.database.entities.EmailVerificationTokenEntity
+import de.tabmates.server.user.infra.database.entities.RegisteredUserEntity
 import de.tabmates.server.user.infra.database.mappers.toEmailVerificationToken
 import de.tabmates.server.user.infra.database.repositories.EmailVerificationTokenRepository
 import de.tabmates.server.user.infra.database.repositories.RegisteredUserRepository
+import de.tabmates.server.user.infra.security.TokenGenerator
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
@@ -30,15 +32,15 @@ class EmailVerificationService(
 
         if (userEntity.hasVerifiedEmail) return
 
-        val plaintextToken = createVerificationToken(email)
+        val token = createVerificationToken(userEntity)
 
         eventPublisher.publish(
             event =
                 UserEvent.RequestResendVerification(
-                    userId = userEntity.id!!,
-                    email = userEntity.email,
-                    username = userEntity.username,
-                    verificationToken = plaintextToken,
+                    userId = token.user.id,
+                    email = token.user.email!!,
+                    username = token.user.username,
+                    verificationToken = token.token,
                 ),
         )
     }
@@ -49,21 +51,31 @@ class EmailVerificationService(
             registeredUserRepository.findByEmail(email)
                 ?: throw UserNotFoundException()
 
+        return createVerificationToken(userEntity)
+    }
+
+    @Transactional
+    fun createVerificationToken(userEntity: RegisteredUserEntity): EmailVerificationToken {
         emailVerificationTokenRepository.invalidateActiveTokensForUser(userEntity)
+
+        val plaintextToken = TokenGenerator.generateSecureToken()
+        val hashedToken = TokenGenerator.hashToken(plaintextToken)
 
         val token =
             EmailVerificationTokenEntity(
+                hashedToken = hashedToken,
                 expiresAt = Instant.now().plus(expiryHours, ChronoUnit.HOURS),
                 user = userEntity,
             )
 
-        return emailVerificationTokenRepository.save(token).toEmailVerificationToken()
+        return emailVerificationTokenRepository.save(token).toEmailVerificationToken(plaintextToken)
     }
 
     @Transactional
     fun verifyEmail(token: String) {
+        val hashedToken = TokenGenerator.hashToken(token)
         val verificationToken =
-            emailVerificationTokenRepository.findByToken(token)
+            emailVerificationTokenRepository.findByHashedToken(hashedToken)
                 ?: throw InvalidTokenException("Email verification token is invalid")
 
         if (verificationToken.isUsed) {
