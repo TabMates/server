@@ -9,5 +9,14 @@
   "allowedUnsafeExecutions": [
     "gradleWrapper"
   ],
-  "rebaseWhen": "auto"
+  "rebaseWhen": "auto",
+  "packageRules": [
+    {
+      "groupName": "kotlin",
+      "matchPackageNames": [
+        "/org\\.jetbrains\\.kotlin:/",
+        "/org\\.jetbrains\\.kotlin\\./"
+      ]
+    }
+  ]
 }
