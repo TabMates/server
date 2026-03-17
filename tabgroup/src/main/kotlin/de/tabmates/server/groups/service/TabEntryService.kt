@@ -1,5 +1,6 @@
 package de.tabmates.server.groups.service
 
+import de.tabmates.server.common.domain.exception.ForbiddenException
 import de.tabmates.server.common.domain.type.GroupId
 import de.tabmates.server.common.domain.type.TabEntryId
 import de.tabmates.server.common.domain.type.UserId
@@ -194,6 +195,12 @@ class TabEntryService(
         if (existingTabEntry.isDeleted) {
             throw TabEntryNotFoundException()
         }
+
+        // Verify the user is a member of the group that owns this tab entry.
+        // Return TabEntryNotFoundException instead of ForbiddenException to avoid leaking information
+        // about the existence of the tab entry.
+        groupRepository.findGroupById(existingTabEntry.groupId, deletedByUserId)
+            ?: throw TabEntryNotFoundException()
 
         val deletedByUser =
             groupParticipantRepository.findByIdOrNull(deletedByUserId)
