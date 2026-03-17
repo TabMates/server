@@ -5,7 +5,7 @@
 **The backend service for TabMates – a collaborative expense splitting application**
 
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.3-blue.svg?style=flat&logo=kotlin)](https://kotlinlang.org)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.0.2-brightgreen.svg?style=flat&logo=springboot)](https://spring.io/projects/spring-boot)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.0-brightgreen.svg?style=flat&logo=springboot)](https://spring.io/projects/spring-boot)
 [![License](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 
 🚧 **Work in Progress** – This project is actively under development and will be released at a later date.
@@ -20,7 +20,8 @@ TabMates Server is the backend API powering the TabMates application. TabMates h
 
 ## ✨ Features
 
-- **👥 User Management** – Register with email or anonymously, secure authentication with JWT tokens
+- **👥 User Management** – Register with email or anonymously, with the option to later migrate an anonymous account to a full registered account
+- **🔑 Authentication** – JWT-based auth with access & refresh tokens, email verification, and password reset flows
 - **📊 Expense Groups** – Create and manage groups with multiple participants
 - **💸 Flexible Expense Splitting** – Split costs equally, by exact amounts, percentages, or custom shares
 - **⚡ Real-time Updates** – WebSocket support for instant synchronization across devices
@@ -41,6 +42,8 @@ TabMatesServer/
 └── build-logic/       # Gradle convention plugins
 ```
 
+**Dependency flow:** `app` depends on all modules; `user`, `tabgroup`, and `notification` depend on `common`. Feature modules never depend on each other — they communicate via RabbitMQ events defined in `common/`.
+
 Each module follows a layered architecture:
 - **API** – REST controllers, DTOs, and WebSocket handlers
 - **Service** – Business logic and orchestration
@@ -50,12 +53,12 @@ Each module follows a layered architecture:
 ## 🛠️ Tech Stack
 
 | Category | Technologies |
-|----------|-------------|
+|----------|------------|
 | **Language** | Kotlin |
 | **Framework** | Spring Boot |
 | **Database** | PostgreSQL, Redis (caching & sessions) |
 | **Messaging** | RabbitMQ |
-| **Authentication** | JWT (jjwt) |
+| **Authentication** | JWT (jjwt), API key filter |
 | **Notifications** | Firebase Admin SDK, Spring Mail |
 | **Real-time** | WebSocket |
 | **Build** | Gradle with Kotlin DSL, Version Catalog |
@@ -95,7 +98,13 @@ RABBITMQ_PASSWORD=guest
 TABMATES_JWT_SECRET=your_secret_key
 
 # Email (SMTP)
-SMPT_API_KEY=your_smtp_api_key
+SMTP_HOST=smtp.example.com
+SMTP_USERNAME=your_smtp_username
+SMTP_PASSWORD=your_smtp_password
+
+# Application
+TABMATES_API_KEY=your_api_key
+TABMATES_EMAIL_URL=https://your-app-url.com
 ```
 
 ### Running Locally
@@ -112,10 +121,19 @@ cd TabMatesServer
 ./gradlew :app:bootRun --args='--spring.profiles.active=dev'
 ```
 
+> **Dev profile defaults:** API key is `dev-api-key`, JWT expiry is 1000 minutes, and the WebSocket allowed origin is `http://localhost:8080`.
+
 ### Running Tests
 
 ```bash
 ./gradlew test
+```
+
+### Code Quality
+
+```bash
+./gradlew ktlintCheck    # Lint check
+./gradlew ktlintFormat   # Auto-format
 ```
 
 ## 📄 License
@@ -133,4 +151,3 @@ Contributions are welcome once the project reaches a stable release. Stay tuned 
 **Made with ❤️ for hassle-free expense sharing**
 
 </div>
-
