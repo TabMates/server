@@ -21,6 +21,7 @@ import de.tabmates.server.user.infra.database.repositories.RefreshTokenRepositor
 import de.tabmates.server.user.infra.database.repositories.RegisteredUserRepository
 import de.tabmates.server.user.infra.security.PasswordEncoder
 import org.springframework.data.repository.findByIdOrNull
+import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.security.MessageDigest
@@ -282,5 +283,11 @@ class AuthService(
         val digest = MessageDigest.getInstance("SHA-256")
         val hashBytes = digest.digest(token.encodeToByteArray())
         return Base64.getEncoder().encodeToString(hashBytes)
+    }
+
+    @Scheduled(cron = "0 0 3 * * *") // Every day at 3 AM
+    @Transactional
+    fun cleanupExpiredRefreshTokens() {
+        refreshTokenRepository.deleteByExpiresAtLessThan(Instant.now())
     }
 }
