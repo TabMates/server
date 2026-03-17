@@ -54,6 +54,7 @@ class TabGroupWebSocketHandler(
     private val userToSessions = ConcurrentHashMap<UserId, MutableSet<String>>()
     private val userGroupIds = ConcurrentHashMap<UserId, MutableSet<GroupId>>()
     private val groupToSessions = ConcurrentHashMap<GroupId, MutableSet<String>>()
+    private val sessionMessageTimestamps = ConcurrentHashMap<String, ArrayDeque<Long>>()
 
     override fun afterConnectionEstablished(session: WebSocketSession) {
         val authHeader =
@@ -124,6 +125,7 @@ class TabGroupWebSocketHandler(
         status: CloseStatus,
     ) {
         connectionLock.write {
+            sessionMessageTimestamps.remove(session.id)
             sessions.remove(session.id)?.let { userSession ->
                 userToSessions.compute(userSession.userId) { _, existingSessions ->
                     existingSessions
@@ -175,6 +177,31 @@ class TabGroupWebSocketHandler(
                     ),
             )
             return
+        }
+
+        // Per-session rate limiting
+        val timestamps =
+            connectionLock.read {
+                sessionMessageTimestamps.computeIfAbsent(session.id) { ArrayDeque() }
+            }
+        val now = System.currentTimeMillis()
+        synchronized(timestamps) {
+            while (timestamps.firstOrNull()?.let { now - it > RATE_LIMIT_WINDOW_MS } == true) {
+                timestamps.removeFirst()
+            }
+            if (timestamps.size >= MAX_MESSAGES_PER_WINDOW) {
+                logger.warn("Session ${session.id} exceeded message rate limit")
+                sendError(
+                    session = session,
+                    error =
+                        ErrorDto(
+                            code = "RATE_LIMITED",
+                            message = "Too many messages, please slow down",
+                        ),
+                )
+                return
+            }
+            timestamps.addLast(now)
         }
 
         logger.debug("Received message: ${message.payload} from session: ${session.id}")
@@ -547,5 +574,7 @@ class TabGroupWebSocketHandler(
         private const val PING_INTERVAL_MS = 30_000L
         private const val PONG_TIMEOUT_MS = 60_000L
         private const val MAX_INCOMING_MESSAGE_BYTES = 65_536 // 64 KB
+        private const val RATE_LIMIT_WINDOW_MS = 60_000L // 1 minute
+        private const val MAX_MESSAGES_PER_WINDOW = 30
     }
 }
