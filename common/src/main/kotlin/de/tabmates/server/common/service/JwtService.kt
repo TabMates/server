@@ -7,6 +7,7 @@ import io.jsonwebtoken.Jwts
 import io.jsonwebtoken.security.Keys
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
+import java.time.Instant
 import java.util.Date
 import kotlin.io.encoding.Base64
 import kotlin.time.Duration.Companion.days
@@ -66,6 +67,11 @@ class JwtService(
         } catch (_: Exception) {
             throw InvalidTokenException(message = "The attached JWT token is invalid")
         }
+    }
+
+    fun getTokenExpiration(token: String): Instant? {
+        val claims = parseAllClaims(token) ?: return null
+        return claims.expiration?.toInstant()
     }
 
     private fun generateToken(

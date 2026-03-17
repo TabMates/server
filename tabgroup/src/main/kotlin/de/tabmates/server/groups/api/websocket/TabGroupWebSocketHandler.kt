@@ -33,6 +33,7 @@ import org.springframework.web.socket.WebSocketSession
 import org.springframework.web.socket.handler.TextWebSocketHandler
 import tools.jackson.core.JacksonException
 import tools.jackson.databind.ObjectMapper
+import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.locks.ReentrantReadWriteLock
 import kotlin.concurrent.read
@@ -74,11 +75,19 @@ class TabGroupWebSocketHandler(
         }
 
         val userId = jwtService.getUserIdFromToken(authHeader)
+        val tokenExpiresAt =
+            jwtService.getTokenExpiration(authHeader)
+                ?: run {
+                    logger.warn("Session ${session.id} was closed due to missing token expiration")
+                    session.close(CloseStatus.SERVER_ERROR.withReason("Authentication failed"))
+                    return
+                }
 
         val userSession =
             UserSession(
                 userId = userId,
                 session = session,
+                tokenExpiresAt = tokenExpiresAt,
             )
 
         connectionLock.write {
@@ -307,34 +316,43 @@ class TabGroupWebSocketHandler(
     @Scheduled(fixedDelay = PING_INTERVAL_MS)
     fun pingClients() {
         val currentTime = System.currentTimeMillis()
-        val sessionsToClose = mutableListOf<String>()
+        val sessionsToClose = mutableMapOf<String, CloseStatus>()
         val sessionsSnapshot = connectionLock.read { sessions.toMap() }
 
         sessionsSnapshot.forEach { (sessionId, userSession) ->
             try {
                 if (userSession.session.isOpen) {
-                    val lastPong = userSession.lastPongTimestamp
-                    if (currentTime - lastPong > PONG_TIMEOUT_MS) {
-                        logger.warn("Session $sessionId timed out due to missing pong")
-                        sessionsToClose.add(sessionId)
+                    if (Instant.now().isAfter(userSession.tokenExpiresAt)) {
+                        logger.info("Session $sessionId closed due to expired access token")
+                        sessionsToClose[sessionId] =
+                            CloseStatus.POLICY_VIOLATION.withReason("Token expired")
                     } else {
-                        userSession.session.sendMessage(PingMessage())
-                        logger.debug("Sent ping to {}", userSession.userId)
+                        val lastPong = userSession.lastPongTimestamp
+                        if (currentTime - lastPong > PONG_TIMEOUT_MS) {
+                            logger.warn("Session $sessionId timed out due to missing pong")
+                            sessionsToClose[sessionId] =
+                                CloseStatus.GOING_AWAY.withReason("Ping timeout")
+                        } else {
+                            userSession.session.sendMessage(PingMessage())
+                            logger.debug("Sent ping to {}", userSession.userId)
+                        }
                     }
                 } else {
-                    sessionsToClose.add(sessionId)
+                    sessionsToClose[sessionId] =
+                        CloseStatus.GOING_AWAY.withReason("Session no longer open")
                 }
             } catch (e: Exception) {
                 logger.error("Could not ping session $sessionId", e)
-                sessionsToClose.add(sessionId)
+                sessionsToClose[sessionId] =
+                    CloseStatus.SERVER_ERROR.withReason("Ping error")
             }
         }
 
-        sessionsToClose.forEach { sessionId ->
+        sessionsToClose.forEach { (sessionId, closeStatus) ->
             connectionLock.read {
                 sessions[sessionId]?.session?.let { session ->
                     try {
-                        session.close(CloseStatus.GOING_AWAY.withReason("Ping timeout"))
+                        session.close(closeStatus)
                     } catch (e: Exception) {
                         logger.error("Couldn't close session for session ${session.id}", e)
                     }
@@ -521,6 +539,7 @@ class TabGroupWebSocketHandler(
     private data class UserSession(
         val userId: UserId,
         val session: WebSocketSession,
+        val tokenExpiresAt: Instant,
         val lastPongTimestamp: Long = System.currentTimeMillis(),
     )
 
