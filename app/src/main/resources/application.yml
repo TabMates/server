@@ -84,6 +84,9 @@ management:
   endpoint:
     health:
       show-details: never
+      group:
+        liveness:
+          include: "ping"
 
 jwt:
     secret: ${TABMATES_JWT_SECRET}
