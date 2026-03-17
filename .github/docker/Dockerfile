@@ -67,7 +67,7 @@ ENV JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0 -XX:InitialRAM
 # Health check using the Spring Boot Actuator liveness endpoint
 # Uses /actuator/health/liveness which only checks the ping indicator (always UP if app is running)
 # This avoids failures caused by slow or unavailable external dependencies (DB, Redis, RabbitMQ)
-HEALTHCHECK --interval=30s --timeout=10s --start-period=120s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
     CMD wget -qO- http://localhost:8080/actuator/health/liveness || exit 1
 
 # Run the application
