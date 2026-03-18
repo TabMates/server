@@ -98,6 +98,12 @@ tabmates:
       expiry-hours: 24
     reset-password:
       expiry-minutes: 30
+    quota:
+      limit: 500
+      threshold: 450
+      window-hours: 24
+      alert-email: "${TABMATES_QUOTA_ALERT_EMAIL:}"
+      alert-milestones: 100,250,400
 
 nginx:
   trusted-ips:

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{emails/layout :: layout(~{::content}, 'TabMates email quota alert')}">
+<body>
+<div th:fragment="content" class="content-padding">
+    <h1>Email Quota Alert</h1>
+
+    <p>
+        The TabMates server has sent <strong th:text="${sentCount}">0</strong> emails
+        in the current 24-hour window.
+    </p>
+
+    <table style="width:100%; border-collapse:collapse; margin: 20px 0;">
+        <tr style="background:#f8f9fa;">
+            <td style="padding:10px; border:1px solid #dee2e6;"><strong>Emails sent</strong></td>
+            <td style="padding:10px; border:1px solid #dee2e6;" th:text="${sentCount}">0</td>
+        </tr>
+        <tr>
+            <td style="padding:10px; border:1px solid #dee2e6;"><strong>Send threshold</strong></td>
+            <td style="padding:10px; border:1px solid #dee2e6;" th:text="${threshold}">450</td>
+        </tr>
+        <tr style="background:#f8f9fa;">
+            <td style="padding:10px; border:1px solid #dee2e6;"><strong>Provider hard limit</strong></td>
+            <td style="padding:10px; border:1px solid #dee2e6;" th:text="${limit}">500</td>
+        </tr>
+        <tr>
+            <td style="padding:10px; border:1px solid #dee2e6;"><strong>Rolling window</strong></td>
+            <td style="padding:10px; border:1px solid #dee2e6;"><span th:text="${windowHours}">24</span> hours</td>
+        </tr>
+    </table>
+
+    <p>
+        Sending will be automatically blocked once
+        <strong th:text="${threshold}">450</strong> emails have been sent
+        within the rolling window to stay safely below the provider limit of
+        <strong th:text="${limit}">500</strong>.
+    </p>
+
+    <div class="text-muted" style="margin-top: 30px; padding-top: 20px; border-top: 1px solid #e9ecef;">
+        <p>This is an automated alert from the TabMates server. No action is required unless the volume looks unexpected.</p>
+    </div>
+</div>
+</body>
+</html>
+

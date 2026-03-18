@@ -1,6 +1,8 @@
 package de.tabmates.server.notification.service
 
 import de.tabmates.server.common.domain.type.UserId
+import de.tabmates.server.notification.infra.config.EmailQuotaConfig
+import de.tabmates.server.notification.infra.redis.EmailQuotaLimiter
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.mail.MailException
@@ -14,6 +16,8 @@ import java.time.Duration
 class EmailService(
     private val javaMailSender: JavaMailSender,
     private val templateService: EmailTemplateService,
+    private val emailQuotaLimiter: EmailQuotaLimiter,
+    private val emailQuotaConfig: EmailQuotaConfig,
     @param:Value("\${tabmates.email.from}")
     private val emailFrom: String,
     @param:Value("\${tabmates.email.url}")
@@ -92,6 +96,37 @@ class EmailService(
         subject: String,
         htmlContent: String,
     ) {
+        val result = emailQuotaLimiter.checkAndRecord()
+        maybeSendQuotaAlert(result.count)
+        if (!result.allowed) {
+            logger.warn("Email quota threshold reached – skipping email (subject: \"$subject\")")
+            return
+        }
+        doSend(to, subject, htmlContent)
+    }
+
+    /**
+     * Dedicated path for quota-alert emails.
+     * Counts against the quota but never triggers further milestone checks,
+     * preventing any possibility of recursive alerting.
+     */
+    private fun sendAlertEmail(
+        to: String,
+        subject: String,
+        htmlContent: String,
+    ) {
+        val result = emailQuotaLimiter.checkAndRecord()
+        if (!result.allowed) {
+            logger.warn("Email quota threshold reached – still sending quota alert email")
+        }
+        doSend(to, subject, htmlContent)
+    }
+
+    private fun doSend(
+        to: String,
+        subject: String,
+        htmlContent: String,
+    ) {
         val message = javaMailSender.createMimeMessage()
         MimeMessageHelper(message, true, "UTF-8").apply {
             setFrom(emailFrom)
@@ -104,5 +139,35 @@ class EmailService(
         } catch (e: MailException) {
             logger.error("Failed to send email", e)
         }
+    }
+
+    /**
+     * Checks whether [count] has just crossed a configured alert milestone and,
+     * if an alert address is configured, sends the notification email.
+     */
+    private fun maybeSendQuotaAlert(count: Long) {
+        val alertEmail = emailQuotaConfig.alertEmail
+        if (alertEmail.isBlank()) return
+        if (count.toInt() !in emailQuotaConfig.alertMilestones) return
+
+        logger.info("Email quota milestone reached: $count/${emailQuotaConfig.threshold} – sending alert email")
+
+        val htmlContent =
+            templateService.processTemplate(
+                templateName = "emails/quota-alert",
+                variables =
+                    mapOf(
+                        "sentCount" to count,
+                        "threshold" to emailQuotaConfig.threshold,
+                        "limit" to emailQuotaConfig.limit,
+                        "windowHours" to emailQuotaConfig.windowHours,
+                    ),
+            )
+
+        sendAlertEmail(
+            to = alertEmail,
+            subject = "TabMates email quota alert – $count/${emailQuotaConfig.threshold} emails sent",
+            htmlContent = htmlContent,
+        )
     }
 }
