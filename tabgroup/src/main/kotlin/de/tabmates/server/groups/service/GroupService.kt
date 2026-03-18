@@ -21,12 +21,12 @@ import de.tabmates.server.groups.infra.database.mappers.toTabEntry
 import de.tabmates.server.groups.infra.database.repositories.GroupParticipantRepository
 import de.tabmates.server.groups.infra.database.repositories.GroupRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntryRepository
-import jakarta.transaction.Transactional
 import org.springframework.cache.annotation.Cacheable
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 import java.util.UUID
 
