@@ -17,6 +17,8 @@ tabmates:
   api-key: "dev-api-key"
   email:
     url: "http://localhost:8080/"
+    quota:
+      threshold: 50
   rate-limit:
     ip:
       apply-limit: false
