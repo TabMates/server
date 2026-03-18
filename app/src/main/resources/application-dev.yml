@@ -24,3 +24,6 @@ tabmates:
       apply-limit: false
   web-socket:
     allowed-origin: "http://localhost:8080"
+
+firebase:
+  credentials-path: "classpath:firebase-credentials/tabmates-firebase-adminsdk.json"
