@@ -1,9 +1,10 @@
 package de.tabmates.server.groups.service
 
-import de.tabmates.server.common.domain.exception.ForbiddenException
+import de.tabmates.server.common.domain.events.tabgroup.TabGroupEvent
 import de.tabmates.server.common.domain.type.GroupId
 import de.tabmates.server.common.domain.type.TabEntryId
 import de.tabmates.server.common.domain.type.UserId
+import de.tabmates.server.common.infra.messagequeue.EventPublisher
 import de.tabmates.server.groups.domain.event.TabEntryDeletedEvent
 import de.tabmates.server.groups.domain.exception.GroupNotFoundException
 import de.tabmates.server.groups.domain.exception.GroupParticipantNotFoundException
@@ -44,6 +45,7 @@ class TabEntryService(
     private val tabEntryRepository: TabEntryRepository,
     private val tabEntryHistoryRepository: TabEntryHistoryRepository,
     private val applicationEventPublisher: ApplicationEventPublisher,
+    private val eventPublisher: EventPublisher,
 ) {
     @Transactional
     fun addTabEntry(
@@ -106,6 +108,16 @@ class TabEntryService(
         val savedTabEntry = tabEntryRepository.save(tabEntry)
 
         saveHistory(savedTabEntry, ChangeType.CREATED, creatorId)
+
+        eventPublisher.publish(
+            event =
+                TabGroupEvent.NewEntry(
+                    creatorId = creatorId,
+                    creatorUsername = creator.username,
+                    userIdsInGroup = group.participants.map { it.userId }.toSet(),
+                    groupId = groupId,
+                ),
+        )
 
         return savedTabEntry.toTabEntry()
     }

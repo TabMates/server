@@ -1,6 +1,7 @@
 package de.tabmates.server.common.infra.messagequeue
 
 import de.tabmates.server.common.domain.events.TabMatesEvent
+import de.tabmates.server.common.domain.events.tabgroup.TabGroupEventConstants
 import de.tabmates.server.common.domain.events.user.UserEventConstants
 import org.springframework.amqp.core.Binding
 import org.springframework.amqp.core.BindingBuilder
@@ -79,6 +80,14 @@ class RabbitMqConfig {
         )
 
     @Bean
+    fun tabGroupExchange() =
+        TopicExchange(
+            TabGroupEventConstants.TABGROUP_EXCHANGE,
+            true,
+            false,
+        )
+
+    @Bean
     fun tabGroupUserEventsQueue() =
         Queue(
             MessageQueues.TABGROUP_USER_EVENTS,
@@ -89,6 +98,13 @@ class RabbitMqConfig {
     fun notificationUserEventsQueue() =
         Queue(
             MessageQueues.NOTIFICATION_USER_EVENTS,
+            true,
+        )
+
+    @Bean
+    fun notificationTabGroupEventsQueue() =
+        Queue(
+            MessageQueues.NOTIFICATION_TABGROUP_EVENTS,
             true,
         )
 
@@ -112,5 +128,16 @@ class RabbitMqConfig {
             .bind(notificationUserEventsQueue)
             .to(userExchange)
             .with("user.*")
+    }
+
+    @Bean
+    fun notificationTabGroupEventsBinding(
+        notificationTabGroupEventsQueue: Queue,
+        tabGroupExchange: TopicExchange,
+    ): Binding {
+        return BindingBuilder
+            .bind(notificationTabGroupEventsQueue)
+            .to(tabGroupExchange)
+            .with("tabgroup.*")
     }
 }

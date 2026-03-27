@@ -79,9 +79,8 @@ class PushNotificationService(
 
     fun sendNewTabEntryNotifications(
         recipientUserIds: List<UserId>,
-        senderUserId: UserId,
-        senderUsername: String,
-        message: String,
+        creatorUserId: UserId,
+        creatorUsername: String,
         groupId: GroupId,
     ) {
         val deviceTokens = deviceTokenRepository.findByUserIdIn(recipientUserIds)
@@ -92,7 +91,7 @@ class PushNotificationService(
 
         val recipients =
             deviceTokens
-                .filter { it.userId != senderUserId }
+                .filter { it.userId != creatorUserId }
                 .map { it.toDeviceToken() }
         if (recipients.isEmpty()) {
             logger.info("No device tokens found after removing sender")
@@ -101,9 +100,9 @@ class PushNotificationService(
 
         val notification =
             PushNotification(
-                title = "New tab entry from $senderUsername",
+                title = "New tab entry from $creatorUsername",
                 recipients = recipients,
-                message = message,
+                message = "$creatorUsername added a new tab entry to the group",
                 groupId = groupId,
                 data =
                     mapOf(
