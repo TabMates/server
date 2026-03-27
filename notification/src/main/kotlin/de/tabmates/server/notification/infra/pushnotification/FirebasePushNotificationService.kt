@@ -1,0 +1,155 @@
+package de.tabmates.server.notification.infra.pushnotification
+
+import com.google.auth.oauth2.GoogleCredentials
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
+import com.google.firebase.messaging.AndroidConfig
+import com.google.firebase.messaging.BatchResponse
+import com.google.firebase.messaging.FirebaseMessaging
+import com.google.firebase.messaging.FirebaseMessagingException
+import com.google.firebase.messaging.Message
+import com.google.firebase.messaging.MessagingErrorCode
+import com.google.firebase.messaging.Notification
+import de.tabmates.server.notification.domain.model.DeviceToken
+import de.tabmates.server.notification.domain.model.PushNotification
+import de.tabmates.server.notification.domain.model.PushNotificationSendResult
+import jakarta.annotation.PostConstruct
+import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Value
+import org.springframework.core.io.ResourceLoader
+import org.springframework.stereotype.Service
+import java.io.ByteArrayInputStream
+
+@Service
+class FirebasePushNotificationService(
+    @param:Value("\${firebase.credentials-path}")
+    private val credentialsPath: String,
+    @param:Value("\${firebase.credentials-json:}")
+    private val credentialsJson: String,
+    private val resourceLoader: ResourceLoader,
+) {
+    private val logger = LoggerFactory.getLogger(javaClass)
+
+    @PostConstruct
+    fun initialize() {
+        try {
+            val credentialsStream =
+                if (credentialsJson.isNotBlank()) {
+                    logger.info("Loading Firebase credentials from environment variable")
+                    ByteArrayInputStream(credentialsJson.toByteArray(Charsets.UTF_8))
+                } else {
+                    logger.info("Loading Firebase credentials from classpath: $credentialsPath")
+                    resourceLoader.getResource(credentialsPath).inputStream
+                }
+
+            val options =
+                FirebaseOptions
+                    .builder()
+                    .setCredentials(GoogleCredentials.fromStream(credentialsStream))
+                    .build()
+
+            FirebaseApp.initializeApp(options)
+            logger.info("Firebase Admin SDK initialized successfully")
+        } catch (e: Exception) {
+            logger.error("Firebase Admin SDK failed to initialize", e)
+            throw e
+        }
+    }
+
+    fun isValidToken(token: String): Boolean {
+        val message =
+            Message
+                .builder()
+                .setToken(token)
+                .build()
+
+        return try {
+            FirebaseMessaging.getInstance().send(message, true)
+            true
+        } catch (e: FirebaseMessagingException) {
+            logger.warn("Failed to validate Firebase token", e)
+            false
+        }
+    }
+
+    fun sendNotification(notification: PushNotification): PushNotificationSendResult {
+        val messages =
+            notification.recipients.map { recipient ->
+                Message
+                    .builder()
+                    .setToken(recipient.token)
+                    .setNotification(
+                        Notification
+                            .builder()
+                            .setTitle(notification.title)
+                            .setBody(notification.message)
+                            .build(),
+                    ).apply {
+                        notification.data.forEach { (key, value) ->
+                            putData(key, value)
+                        }
+
+                        when (recipient.platform) {
+                            DeviceToken.Platform.ANDROID -> {
+                                setAndroidConfig(
+                                    AndroidConfig
+                                        .builder()
+                                        .setPriority(AndroidConfig.Priority.NORMAL)
+                                        .setCollapseKey(notification.groupId.toString())
+                                        .setRestrictedPackageName("de.tabmates.androidapp")
+                                        .build(),
+                                )
+                            }
+                        }
+                    }.build()
+            }
+
+        return FirebaseMessaging.getInstance().sendEach(messages).toSendResult(notification.recipients)
+    }
+
+    private fun BatchResponse.toSendResult(allDeviceTokens: List<DeviceToken>): PushNotificationSendResult {
+        val succeeded = mutableListOf<DeviceToken>()
+        val temporaryFailures = mutableListOf<DeviceToken>()
+        val permanentFailures = mutableListOf<DeviceToken>()
+
+        responses.forEachIndexed { index, sendResponse ->
+            val deviceToken = allDeviceTokens[index]
+            if (sendResponse.isSuccessful) {
+                succeeded.add(deviceToken)
+            } else {
+                val errorCode = sendResponse.exception?.messagingErrorCode
+
+                logger.warn("Failed to send push notification to token ${deviceToken.token}: $errorCode")
+
+                when (errorCode) {
+                    MessagingErrorCode.UNREGISTERED,
+                    MessagingErrorCode.SENDER_ID_MISMATCH,
+                    MessagingErrorCode.INVALID_ARGUMENT,
+                    MessagingErrorCode.THIRD_PARTY_AUTH_ERROR,
+                    -> {
+                        permanentFailures.add(deviceToken)
+                    }
+
+                    MessagingErrorCode.INTERNAL,
+                    MessagingErrorCode.QUOTA_EXCEEDED,
+                    MessagingErrorCode.UNAVAILABLE,
+                    null,
+                    -> {
+                        temporaryFailures.add(deviceToken)
+                    }
+                }
+            }
+        }
+
+        logger.debug(
+            "Push notifications sent. Succeeded: ${succeeded.size}, " +
+                "Temporary Failures: ${temporaryFailures.size}, Permanent Failures: ${permanentFailures.size}",
+        )
+
+        return PushNotificationSendResult(
+            succeeded = succeeded.toList(),
+            temporaryFailures = temporaryFailures.toList(),
+            permanentFailures = permanentFailures.toList(),
+        )
+    }
+}
