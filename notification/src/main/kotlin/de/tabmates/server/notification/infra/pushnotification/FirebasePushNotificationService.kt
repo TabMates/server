@@ -19,6 +19,7 @@ import org.springframework.beans.factory.annotation.Value
 import org.springframework.core.io.ResourceLoader
 import org.springframework.stereotype.Service
 import java.io.ByteArrayInputStream
+import java.util.Base64
 
 @Service
 class FirebasePushNotificationService(
@@ -35,8 +36,8 @@ class FirebasePushNotificationService(
         try {
             val credentialsStream =
                 if (credentialsJson.isNotBlank()) {
-                    logger.info("Loading Firebase credentials from environment variable")
-                    ByteArrayInputStream(credentialsJson.toByteArray(Charsets.UTF_8))
+                    logger.info("Loading Firebase credentials from environment variable (Base64-encoded)")
+                    ByteArrayInputStream(Base64.getDecoder().decode(credentialsJson.trim()))
                 } else {
                     logger.info("Loading Firebase credentials from classpath: $credentialsPath")
                     resourceLoader.getResource(credentialsPath).inputStream

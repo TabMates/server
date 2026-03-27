@@ -106,9 +106,9 @@ SMTP_PASSWORD=your_smtp_password
 TABMATES_API_KEY=your_api_key
 TABMATES_EMAIL_URL=https://your-app-url.com
 
-# Firebase Admin SDK – full JSON content of your service-account key file
+# Firebase Admin SDK – Base64-encoded service-account key JSON
 # (leave unset in local dev; see "Firebase Credentials" section below)
-FIREBASE_CREDENTIALS_JSON=your_firebase_json
+FIREBASE_CREDENTIALS_JSON=your_base64_encoded_firebase_json
 ```
 
 #### Firebase Credentials
@@ -118,7 +118,13 @@ The app uses the **Firebase Admin SDK** for push notifications. The credentials 
 | Environment    | How to provide credentials |
 |----------------|---------------------------|
 | **Local dev**  | Place the service-account JSON file at `app/src/main/resources/firebase-credentials/tabmates-firebase-adminsdk.json` (gitignored). Leave `FIREBASE_CREDENTIALS_JSON` unset; the app falls back to the classpath file automatically. |
-| **Deployment** | Add `FIREBASE_CREDENTIALS_JSON` as an environment variable with the raw JSON as the value. |
+| **Deployment** | Base64-encode the JSON file and set the result as `FIREBASE_CREDENTIALS_JSON`. The value contains only alphanumeric characters, so it is safe to store in `.env` files without quoting or escaping. |
+
+**Encoding the credentials:**
+```bash
+base64 -w 0 tabmates-firebase-adminsdk.json
+```
+Copy the single-line output and paste it as the value of `FIREBASE_CREDENTIALS_JSON` in your deployment environment. No quotes are needed.
 
 Download the key from **Firebase Console → Project Settings → Service Accounts → Generate new private key**.
 
