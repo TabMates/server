@@ -27,3 +27,4 @@ tabmates:
 
 firebase:
   credentials-path: "classpath:firebase-credentials/tabmates-firebase-adminsdk.json"
+  credentials-json: "${FIREBASE_CREDENTIALS_JSON:}"
