@@ -23,7 +23,7 @@ import java.util.Base64
 
 @Service
 class FirebasePushNotificationService(
-    @param:Value("\${firebase.credentials-path}")
+    @param:Value("\${firebase.credentials-path:}")
     private val credentialsPath: String,
     @param:Value("\${firebase.credentials-json:}")
     private val credentialsJson: String,
