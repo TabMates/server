@@ -102,29 +102,7 @@ class GroupService(
             throw ForbiddenException()
         }
 
-        val users =
-            userIds.map { userId ->
-                groupParticipantRepository.findByIdOrNull(userId)
-                    ?: throw GroupParticipantNotFoundException(userId)
-            }
-
-        val lastTabEntry = lastTabEntryForGroup(groupId)
-        val updatedGroup =
-            groupRepository
-                .save(
-                    group.apply {
-                        this.participants = group.participants + users
-                    },
-                ).toGroup(lastTabEntry)
-
-        applicationEventPublisher.publishEvent(
-            GroupParticipantJoinedEvent(
-                groupId = groupId,
-                userIds = userIds,
-            ),
-        )
-
-        return updatedGroup
+        return addParticipantsToGroupInternal(group, groupId, userIds)
     }
 
     @Transactional
@@ -153,11 +131,7 @@ class GroupService(
             }
         groupParticipantRepository.saveAll(newUsers)
 
-        return addParticipantsToGroup(
-            requestedUserId = requestedUserId,
-            groupId = groupId,
-            userIds = newUsers.map { it.userId }.toSet(),
-        )
+        return addParticipantsToGroupInternal(group, groupId, newUsers.map { it.userId }.toSet())
     }
 
     @Transactional
@@ -216,6 +190,36 @@ class GroupService(
                 pageable = PageRequest.of(0, pageSize),
             ).content
             .map { it.toTabEntry().toTabEntryDto() }
+    }
+
+    private fun addParticipantsToGroupInternal(
+        group: GroupEntity,
+        groupId: GroupId,
+        userIds: Set<UserId>,
+    ): Group {
+        val users =
+            userIds.map { userId ->
+                groupParticipantRepository.findByIdOrNull(userId)
+                    ?: throw GroupParticipantNotFoundException(userId)
+            }
+
+        val lastTabEntry = lastTabEntryForGroup(groupId)
+        val updatedGroup =
+            groupRepository
+                .save(
+                    group.apply {
+                        this.participants = group.participants + users
+                    },
+                ).toGroup(lastTabEntry)
+
+        applicationEventPublisher.publishEvent(
+            GroupParticipantJoinedEvent(
+                groupId = groupId,
+                userIds = userIds,
+            ),
+        )
+
+        return updatedGroup
     }
 
     private fun lastTabEntryForGroup(groupId: GroupId): TabEntry? {
