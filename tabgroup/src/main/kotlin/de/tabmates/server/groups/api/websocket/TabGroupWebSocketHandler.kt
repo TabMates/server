@@ -102,9 +102,9 @@ class TabGroupWebSocketHandler(
 
             val groupIds =
                 userGroupIds.computeIfAbsent(userId) {
-                    val chatIds = groupService.findGroupsByUser(userId).map { it.id }
+                    val groupIds = groupService.findGroupsByUser(userId).map { it.id }
                     ConcurrentHashMap.newKeySet<GroupId>().apply {
-                        addAll(chatIds)
+                        addAll(groupIds)
                     }
                 }
 
@@ -310,8 +310,8 @@ class TabGroupWebSocketHandler(
     ) {
         connectionLock.write {
             userIds.forEach { userId ->
-                userGroupIds.compute(userId) { _, existingChatIds ->
-                    (existingChatIds ?: mutableSetOf()).apply {
+                userGroupIds.compute(userId) { _, existingGroupIds ->
+                    (existingGroupIds ?: mutableSetOf()).apply {
                         add(groupId)
                     }
                 }
