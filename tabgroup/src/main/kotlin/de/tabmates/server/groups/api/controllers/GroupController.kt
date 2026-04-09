@@ -7,6 +7,7 @@ import de.tabmates.server.groups.api.dto.AddParticipantToGroupDto
 import de.tabmates.server.groups.api.dto.CreateGroupRequestDto
 import de.tabmates.server.groups.api.dto.GroupDto
 import de.tabmates.server.groups.api.dto.TabEntryDto
+import de.tabmates.server.groups.api.dto.UpdateGroupRequestDto
 import de.tabmates.server.groups.api.mappers.toGroupDto
 import de.tabmates.server.groups.service.GroupService
 import jakarta.validation.Valid
@@ -16,6 +17,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.validation.annotation.Validated
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -78,6 +80,22 @@ class GroupController(
             .createGroup(
                 creatorId = requestedUserId,
                 participantsUserIds = body.otherParticipantUserIds.toSet(),
+                title = body.title,
+                description = body.description,
+            ).toGroupDto()
+    }
+
+    @PatchMapping("/{groupId}")
+    fun updateGroup(
+        @PathVariable("groupId") groupId: GroupId,
+        @Valid @RequestBody body: UpdateGroupRequestDto,
+    ): GroupDto {
+        return groupService
+            .updateGroup(
+                groupId = groupId,
+                requestedUserId = requestedUserId,
+                title = body.title,
+                description = body.description,
             ).toGroupDto()
     }
 

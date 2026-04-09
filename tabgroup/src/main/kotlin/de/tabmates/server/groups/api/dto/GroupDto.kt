@@ -5,6 +5,8 @@ import java.time.Instant
 
 data class GroupDto(
     val id: GroupId,
+    val title: String,
+    val description: String?,
     val participants: Set<GroupParticipantDto>,
     val creator: GroupParticipantDto,
     val lastActivityAt: Instant,
