@@ -1,5 +1,6 @@
 [versions]
 firebase = "9.8.0"
+flyway = "12.3.0"
 h2 = "2.4.240"
 jackson = "3.1.1"
 jakarta = "6.1.0"
@@ -56,6 +57,8 @@ ktlint-gradle-plugin = { module = "org.jlleitschuh.gradle:ktlint-gradle", versio
 spring-boot-gradle-plugin = { module = "org.springframework.boot:spring-boot-gradle-plugin", version.ref = "spring-boot" }
 
 # Database
+flyway-core = { module = "org.flywaydb:flyway-core", version.ref = "flyway" }
+flyway-postgresql = { module = "org.flywaydb:flyway-database-postgresql", version.ref = "flyway" }
 postgresql = { module = "org.postgresql:postgresql" }
 
 # Firebase
