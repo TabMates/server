@@ -44,6 +44,11 @@ spring:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
 
+  flyway:
+    enabled: false          # disabled by default; enabled per profile below
+    schemas: group_service, user_service, notification_service
+    baseline-on-migrate: false
+
   rabbitmq:
     host: ${RABBITMQ_HOST}
     port: ${RABBITMQ_PORT}

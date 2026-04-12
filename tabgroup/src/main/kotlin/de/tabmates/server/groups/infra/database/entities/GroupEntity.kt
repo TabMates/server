@@ -1,6 +1,7 @@
 package de.tabmates.server.groups.infra.database.entities
 
 import de.tabmates.server.common.domain.type.GroupId
+import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.FetchType
 import jakarta.persistence.GeneratedValue
@@ -24,6 +25,10 @@ class GroupEntity(
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     var id: GroupId? = null,
+    @Column(nullable = false, length = 255)
+    var title: String,
+    @Column(nullable = true, length = 1000)
+    var description: String? = null,
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "creator_id", nullable = false)
     var creator: GroupParticipantEntity,

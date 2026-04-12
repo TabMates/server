@@ -21,6 +21,8 @@ import java.math.BigDecimal
 fun GroupEntity.toGroup(lastTabEntry: TabEntry? = null): Group {
     return Group(
         id = this.id!!,
+        title = this.title,
+        description = this.description,
         participants =
             this.participants
                 .map {

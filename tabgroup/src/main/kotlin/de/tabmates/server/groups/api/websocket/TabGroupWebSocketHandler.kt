@@ -5,7 +5,7 @@ import de.tabmates.server.common.domain.type.UserId
 import de.tabmates.server.common.service.JwtService
 import de.tabmates.server.groups.api.dto.ws.DeleteTabEntryDto
 import de.tabmates.server.groups.api.dto.ws.ErrorDto
-import de.tabmates.server.groups.api.dto.ws.GroupParticipantsChangedDto
+import de.tabmates.server.groups.api.dto.ws.GroupMetadataChangedDto
 import de.tabmates.server.groups.api.dto.ws.IncomingWebSocketMessage
 import de.tabmates.server.groups.api.dto.ws.IncomingWebSocketMessageType
 import de.tabmates.server.groups.api.dto.ws.NewTabEntryDto
@@ -14,6 +14,7 @@ import de.tabmates.server.groups.api.dto.ws.OutgoingWebSocketMessageType
 import de.tabmates.server.groups.api.mappers.toTabEntry
 import de.tabmates.server.groups.api.mappers.toTabEntryDto
 import de.tabmates.server.groups.domain.event.GroupCreatedEvent
+import de.tabmates.server.groups.domain.event.GroupMetadataChangedEvent
 import de.tabmates.server.groups.domain.event.GroupParticipantJoinedEvent
 import de.tabmates.server.groups.domain.event.GroupParticipantLeftEvent
 import de.tabmates.server.groups.domain.event.TabEntryDeletedEvent
@@ -293,10 +294,27 @@ class TabGroupWebSocketHandler(
             groupId = event.groupId,
             message =
                 OutgoingWebSocketMessage(
-                    type = OutgoingWebSocketMessageType.GROUP_PARTICIPANTS_CHANGED,
+                    type = OutgoingWebSocketMessageType.GROUP_METADATA_CHANGED,
                     payload =
                         objectMapper.writeValueAsString(
-                            GroupParticipantsChangedDto(
+                            GroupMetadataChangedDto(
+                                groupId = event.groupId,
+                            ),
+                        ),
+                ),
+        )
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    fun onGroupMetadataChanged(event: GroupMetadataChangedEvent) {
+        broadcastToGroup(
+            groupId = event.groupId,
+            message =
+                OutgoingWebSocketMessage(
+                    type = OutgoingWebSocketMessageType.GROUP_METADATA_CHANGED,
+                    payload =
+                        objectMapper.writeValueAsString(
+                            GroupMetadataChangedDto(
                                 groupId = event.groupId,
                             ),
                         ),
@@ -409,10 +427,10 @@ class TabGroupWebSocketHandler(
             groupId = event.groupId,
             message =
                 OutgoingWebSocketMessage(
-                    type = OutgoingWebSocketMessageType.GROUP_PARTICIPANTS_CHANGED,
+                    type = OutgoingWebSocketMessageType.GROUP_METADATA_CHANGED,
                     payload =
                         objectMapper.writeValueAsString(
-                            GroupParticipantsChangedDto(
+                            GroupMetadataChangedDto(
                                 groupId = event.groupId,
                             ),
                         ),

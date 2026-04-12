@@ -7,6 +7,7 @@ import de.tabmates.server.groups.api.dto.TabEntryDto
 import de.tabmates.server.groups.api.mappers.toTabEntryDto
 import de.tabmates.server.groups.domain.event.GroupCreatedEvent
 import de.tabmates.server.groups.domain.event.GroupDeletedEvent
+import de.tabmates.server.groups.domain.event.GroupMetadataChangedEvent
 import de.tabmates.server.groups.domain.event.GroupParticipantJoinedEvent
 import de.tabmates.server.groups.domain.event.GroupParticipantLeftEvent
 import de.tabmates.server.groups.domain.exception.GroupNotFoundException
@@ -61,6 +62,8 @@ class GroupService(
 
     @Transactional
     fun createGroup(
+        title: String,
+        description: String?,
         creatorId: UserId,
         participantsUserIds: Set<UserId>,
     ): Group {
@@ -73,6 +76,8 @@ class GroupService(
         return groupRepository
             .save(
                 GroupEntity(
+                    title = title,
+                    description = description,
                     creator = creator,
                     participants = setOf(creator) + otherParticipants,
                 ),
@@ -83,6 +88,36 @@ class GroupService(
                         groupId = entity.id,
                         participantIds = entity.participants.map { it.userId }.toSet(),
                     ),
+                )
+            }
+    }
+
+    @Transactional
+    fun updateGroup(
+        title: String,
+        description: String?,
+        groupId: GroupId,
+        requestedUserId: UserId,
+    ): Group {
+        val group =
+            groupRepository.findByIdOrNull(groupId)
+                ?: throw GroupNotFoundException()
+
+        val isUserParticipant = group.participants.any { it.userId == requestedUserId }
+        if (!isUserParticipant) {
+            throw ForbiddenException()
+        }
+
+        group.title = title
+        group.description = description
+
+        val lastTabEntry = lastTabEntryForGroup(groupId)
+        return groupRepository
+            .save(group)
+            .toGroup(lastTabEntry)
+            .also {
+                applicationEventPublisher.publishEvent(
+                    GroupMetadataChangedEvent(groupId = groupId),
                 )
             }
     }

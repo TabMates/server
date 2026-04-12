@@ -36,6 +36,8 @@ fun TabEntry.toTabEntryDto(): TabEntryDto {
 fun Group.toGroupDto(): GroupDto {
     return GroupDto(
         id = id,
+        title = title,
+        description = description,
         participants = participants.map { it.toGroupParticipantDto() }.toSet(),
         creator = creator.toGroupParticipantDto(),
         lastActivityAt = lastActivityAt,

@@ -17,5 +17,7 @@ dependencies {
     implementation(libs.spring.boot.starter.security)
     implementation(libs.springdoc.openapi.starter.webmvc.ui)
 
+    implementation(libs.flyway.core)
+    runtimeOnly(libs.flyway.postgresql)
     runtimeOnly(libs.postgresql)
 }

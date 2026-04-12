@@ -9,7 +9,7 @@ enum class OutgoingWebSocketMessageType {
     NEW_TAB_ENTRY,
     UPDATED_TAB_ENTRY,
     TAB_ENTRY_DELETED,
-    GROUP_PARTICIPANTS_CHANGED,
+    GROUP_METADATA_CHANGED,
     ERROR,
 }
 
