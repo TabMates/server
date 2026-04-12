@@ -10,6 +10,7 @@ import de.tabmates.server.groups.domain.exception.GroupNotFoundException
 import de.tabmates.server.groups.domain.exception.GroupParticipantNotFoundException
 import de.tabmates.server.groups.domain.exception.TabEntryNotFoundException
 import de.tabmates.server.groups.domain.model.ChangeType
+import de.tabmates.server.groups.domain.model.EntryType
 import de.tabmates.server.groups.domain.model.TabEntry
 import de.tabmates.server.groups.domain.model.TabEntryHistory
 import de.tabmates.server.groups.domain.model.TabEntrySplit
@@ -19,6 +20,7 @@ import de.tabmates.server.groups.infra.database.entities.TabEntrySplitEntity
 import de.tabmates.server.groups.infra.database.entities.types.ChangeTypeDatabase
 import de.tabmates.server.groups.infra.database.entities.types.SplitType
 import de.tabmates.server.groups.infra.database.mappers.toChangeTypeDatabase
+import de.tabmates.server.groups.infra.database.mappers.toEntryTypeDatabase
 import de.tabmates.server.groups.infra.database.mappers.toGroupParticipant
 import de.tabmates.server.groups.infra.database.mappers.toSplit
 import de.tabmates.server.groups.infra.database.mappers.toSplitType
@@ -56,6 +58,7 @@ class TabEntryService(
         description: String,
         amount: BigDecimal,
         currency: Currency,
+        entryType: EntryType,
         splits: List<TabEntrySplit>,
         tabEntryId: TabEntryId? = null,
     ): TabEntry {
@@ -94,6 +97,7 @@ class TabEntryService(
                 description = description,
                 amount = amount,
                 currency = currency,
+                entryType = entryType.toEntryTypeDatabase(),
                 groupId = groupId,
                 group = group,
                 creatorId = creatorId,
@@ -131,6 +135,7 @@ class TabEntryService(
         description: String? = null,
         amount: BigDecimal? = null,
         currency: Currency? = null,
+        entryType: EntryType? = null,
         splits: List<TabEntrySplit>? = null,
     ): TabEntry {
         val existingTabEntry =
@@ -150,6 +155,7 @@ class TabEntryService(
         description?.let { existingTabEntry.description = it }
         amount?.let { existingTabEntry.amount = it }
         currency?.let { existingTabEntry.currency = it }
+        entryType?.let { existingTabEntry.entryType = it.toEntryTypeDatabase() }
 
         // Update paidBy if provided
         paidByUserId?.let { userId ->
@@ -314,6 +320,7 @@ class TabEntryService(
                 description = tabEntry.description,
                 amount = tabEntry.amount,
                 currency = tabEntry.currency,
+                entryType = tabEntry.entryType,
                 paidByUserId = tabEntry.paidByUserId,
                 creatorId = tabEntry.creatorId,
                 originalCreatedAt = tabEntry.createdAt,

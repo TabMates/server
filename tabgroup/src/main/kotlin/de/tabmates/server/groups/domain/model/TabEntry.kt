@@ -9,7 +9,7 @@ import java.time.Instant
 import java.util.Currency
 
 /**
- * Represents an expense entry within a group.
+ * Represents a financial entry (expense or income) within a group.
  */
 data class TabEntry(
     val id: TabEntryId,
@@ -20,6 +20,7 @@ data class TabEntry(
     val description: String,
     val amount: BigDecimal,
     val currency: Currency,
+    val entryType: EntryType,
     val splits: List<TabEntrySplit>,
     val createdAt: Instant,
     val lastModifiedAt: Instant,
@@ -75,3 +76,21 @@ data class TabEntrySplit(
     val split: Split,
     val resolvedAmount: BigDecimal,
 )
+
+/**
+ * Discriminates between the two directions money can flow within a group.
+ */
+enum class EntryType {
+    /**
+     * A regular expense: money flows out of the group.
+     * [TabEntry.paidBy] covered the cost; [TabEntry.splits] define what each participant owes.
+     */
+    EXPENSE,
+
+    /**
+     * An income event: money flows into the group (e.g. refund, reimbursement, cashback).
+     * [TabEntry.paidBy] is the person who collected/received the money on behalf of the group;
+     * [TabEntry.splits] define how the incoming amount is redistributed to participants.
+     */
+    INCOME,
+}

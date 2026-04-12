@@ -1,6 +1,7 @@
 package de.tabmates.server.groups.infra.database.mappers
 
 import de.tabmates.server.groups.domain.model.ChangeType
+import de.tabmates.server.groups.domain.model.EntryType
 import de.tabmates.server.groups.domain.model.Group
 import de.tabmates.server.groups.domain.model.GroupParticipant
 import de.tabmates.server.groups.domain.model.Split
@@ -15,6 +16,7 @@ import de.tabmates.server.groups.infra.database.entities.TabEntryHistoryEntity
 import de.tabmates.server.groups.infra.database.entities.TabEntrySplitEntity
 import de.tabmates.server.groups.infra.database.entities.UserTypeDatabase
 import de.tabmates.server.groups.infra.database.entities.types.ChangeTypeDatabase
+import de.tabmates.server.groups.infra.database.entities.types.EntryTypeDatabase
 import de.tabmates.server.groups.infra.database.entities.types.SplitType
 import java.math.BigDecimal
 
@@ -62,6 +64,7 @@ fun TabEntryEntity.toTabEntry(): TabEntry {
         description = description,
         amount = amount,
         currency = currency,
+        entryType = entryType.toEntryType(),
         splits = splits.map { it.toTabEntrySplit() },
         createdAt = createdAt,
         lastModifiedAt = lastModifiedAt,
@@ -147,6 +150,7 @@ fun TabEntryHistoryEntity.toTabEntryHistory(
                 description = description,
                 amount = amount,
                 currency = currency,
+                entryType = entryType.toEntryType(),
                 splits = splits,
                 createdAt = originalCreatedAt,
                 lastModifiedAt = changedAt,
@@ -171,5 +175,19 @@ fun ChangeType.toChangeTypeDatabase(): ChangeTypeDatabase {
         ChangeType.CREATED -> ChangeTypeDatabase.CREATED
         ChangeType.UPDATED -> ChangeTypeDatabase.UPDATED
         ChangeType.DELETED -> ChangeTypeDatabase.DELETED
+    }
+}
+
+fun EntryTypeDatabase.toEntryType(): EntryType {
+    return when (this) {
+        EntryTypeDatabase.EXPENSE -> EntryType.EXPENSE
+        EntryTypeDatabase.INCOME -> EntryType.INCOME
+    }
+}
+
+fun EntryType.toEntryTypeDatabase(): EntryTypeDatabase {
+    return when (this) {
+        EntryType.EXPENSE -> EntryTypeDatabase.EXPENSE
+        EntryType.INCOME -> EntryTypeDatabase.INCOME
     }
 }

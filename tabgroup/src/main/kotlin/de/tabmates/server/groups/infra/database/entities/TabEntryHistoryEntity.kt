@@ -5,6 +5,7 @@ import de.tabmates.server.common.domain.type.TabEntryHistoryId
 import de.tabmates.server.common.domain.type.TabEntryId
 import de.tabmates.server.common.domain.type.UserId
 import de.tabmates.server.groups.infra.database.entities.types.ChangeTypeDatabase
+import de.tabmates.server.groups.infra.database.entities.types.EntryTypeDatabase
 import jakarta.persistence.Column
 import jakarta.persistence.Convert
 import jakarta.persistence.Entity
@@ -105,6 +106,12 @@ class TabEntryHistoryEntity(
     @Column(nullable = false, length = 3)
     @Convert(converter = CurrencyConverter::class)
     var currency: Currency,
+    /**
+     * Whether this snapshot represents an expense or an income entry.
+     */
+    @Column(name = "entry_type", nullable = false, length = 10)
+    @Enumerated(EnumType.STRING)
+    var entryType: EntryTypeDatabase,
     @Column(name = "paid_by_user_id", nullable = false)
     var paidByUserId: UserId,
     /**

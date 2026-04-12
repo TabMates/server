@@ -23,6 +23,7 @@ fun TabEntry.toTabEntryDto(): TabEntryDto {
         description = description,
         amount = amount,
         currency = currency,
+        entryType = entryType,
         splits = splits.map { it.toTabEntrySplitDto() },
         createdAt = createdAt,
         lastModifiedAt = lastModifiedAt,
