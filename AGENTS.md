@@ -7,15 +7,17 @@ TabMates Server is a **Kotlin/Spring Boot 4** monorepo backend for collaborative
 ## Module Architecture
 
 ```
-app/          → Spring Boot entry point, security config, application YAML profiles
+app/          → Spring Boot entry point, security config, application YAML profiles, Flyway migrations (app/src/main/resources/db/migration/)
 common/       → Shared types, events, JWT service, RabbitMQ config, exception handling
-user/         → Auth (register/login), JWT filter, rate limiting, email verification
-tabgroup/     → Groups, expenses (TabEntry), splits, WebSocket real-time updates
-notification/ → Email sending via Thymeleaf templates, listens to user events
+user/         → Auth (register/login/anonymous), JWT filter, API key filter, rate limiting, email verification, password reset, user profile (change username/password)
+tabgroup/     → Groups (with title+description), expenses (TabEntry with history), splits, WebSocket real-time updates
+notification/ → Email sending via Thymeleaf templates + push notifications via Firebase (FCM); listens to user events AND tabgroup events; device token management
 build-logic/  → Gradle convention plugins (tabmates.kotlin-common, tabmates.spring-boot-service, tabmates.spring-boot-app)
 ```
 
 **Dependency flow:** `app` depends on all modules; `user`, `tabgroup`, `notification` depend on `common`. Feature modules never depend on each other — they communicate via RabbitMQ events defined in `common/`.
+
+> **Note:** Jackson 3 is in use (`tools.jackson.*` imports), not Jackson 2 (`com.fasterxml.jackson`).
 
 ## Key Conventions
 
@@ -47,8 +49,15 @@ Queue names live in `common/infra/messagequeue/MessageQueues.kt`; exchange/bindi
 ### Authentication
 JWT-based stateless auth. The authenticated user's ID is accessed via `requestedUserId` (a top-level `val` from `common/api/util/RequestUserId.kt` that reads `SecurityContextHolder`). Public endpoints are whitelisted in `app/.../SecurityConfig.kt`.
 
+All requests (except `/actuator/health`, `/v3/api-docs`, `/swagger-ui`, `/api/auth/verify`) must include an `x-api-key` header, enforced by `ApiKeyFilter` (`user/api/config/ApiKeyFilter.kt`). The key is configured via `tabmates.api-key` (env: `TABMATES_API_KEY`; dev default: `"dev-api-key"`).
+
 ### WebSocket
 Tab entry CRUD operations use raw WebSocket (not STOMP) via `TabGroupWebSocketHandler`. Messages use `IncomingWebSocketMessage`/`OutgoingWebSocketMessage` wrappers with a `type` enum discriminator and JSON `payload` string.
+
+- **Incoming types** (`IncomingWebSocketMessageType`): `NEW_TAB_ENTRY`, `UPDATED_TAB_ENTRY`
+- **Outgoing types** (`OutgoingWebSocketMessageType`): `NEW_TAB_ENTRY`, `UPDATED_TAB_ENTRY`, `TAB_ENTRY_DELETED`, `GROUP_METADATA_CHANGED`, `ERROR`
+- Auth: JWT access token in `Authorization` header during the WebSocket handshake; token expiry is tracked per-session and enforced via scheduled pings.
+- Per-session rate limiting (30 messages/minute) and ping/pong heartbeat (30 s interval, 60 s timeout) are built into the handler.
 
 ## Build & Run
 
@@ -62,7 +71,9 @@ Tab entry CRUD operations use raw WebSocket (not STOMP) via `TabGroupWebSocketHa
 Convention plugins in `build-logic/` apply shared config. New library modules should apply `tabmates.spring-boot-service`; only `app` applies `tabmates.spring-boot-app`. The version catalog is at `gradle/libs.versions.toml` — add dependencies there, not inline.
 
 ### Required Infrastructure
-PostgreSQL, Redis, RabbitMQ. Dev profile (`application-dev.yml`) uses `ddl-auto: update`; production uses `validate`. Each module uses its own **database schema** (e.g., `user_service`, `group_service`) declared in `@Table` annotations.
+PostgreSQL, Redis, RabbitMQ. Dev profile (`application-dev.yml`) uses `ddl-auto: update`; production uses `validate`. Each module uses its own **database schema** (e.g., `user_service`, `group_service`, `notification_service`) declared in `@Table` annotations.
+
+**Flyway** is configured in `app/` and enabled only in the `production` profile. SQL scripts live in `app/src/main/resources/db/migration/` and follow the `V{n}__{description}.sql` naming convention. Migration docs go in `docs/migrations/`.
 
 ## Code Style
 - **ktlint** with experimental rules enabled; runs automatically on build
