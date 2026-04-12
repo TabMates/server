@@ -21,9 +21,6 @@ COPY notification/build.gradle.kts notification/
 COPY tabgroup/build.gradle.kts tabgroup/
 COPY user/build.gradle.kts user/
 
-# Download dependencies (this layer will be cached unless dependencies change)
-RUN ./gradlew dependencies --no-daemon || return 0
-
 # Copy all source code
 # We copy the entire module structure to handle this
 COPY app/src app/src
