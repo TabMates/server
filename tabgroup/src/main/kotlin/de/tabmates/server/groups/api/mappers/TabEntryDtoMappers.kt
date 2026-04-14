@@ -13,26 +13,68 @@ import de.tabmates.server.groups.domain.model.TabEntry
 import de.tabmates.server.groups.domain.model.TabEntrySplit
 import de.tabmates.server.groups.domain.model.UserType
 
-fun TabEntry.toTabEntryDto(): TabEntryDto {
-    return TabEntryDto(
-        id = id,
-        groupId = groupId,
-        creator = creator.toGroupParticipantDto(),
-        paidBy = paidBy.toGroupParticipantDto(),
-        title = title,
-        description = description,
-        amount = amount,
-        currency = currency,
-        entryType = entryType,
-        splits = splits.map { it.toTabEntrySplitDto() },
-        createdAt = createdAt,
-        lastModifiedAt = lastModifiedAt,
-        lastModifiedBy = lastModifiedBy.toGroupParticipantDto(),
-        version = version,
-        deletedAt = deletedAt,
-        deletedBy = deletedBy?.toGroupParticipantDto(),
-    )
-}
+fun TabEntry.toTabEntryDto(): TabEntryDto =
+    when (this) {
+        is TabEntry.Expense -> {
+            TabEntryDto.Expense(
+                id = id,
+                groupId = groupId,
+                creator = creator.toGroupParticipantDto(),
+                paidBy = paidBy.toGroupParticipantDto(),
+                title = title,
+                description = description,
+                amount = amount,
+                currency = currency,
+                splits = splits.map { it.toTabEntrySplitDto() },
+                createdAt = createdAt,
+                lastModifiedAt = lastModifiedAt,
+                lastModifiedBy = lastModifiedBy.toGroupParticipantDto(),
+                version = version,
+                deletedAt = deletedAt,
+                deletedBy = deletedBy?.toGroupParticipantDto(),
+            )
+        }
+
+        is TabEntry.Income -> {
+            TabEntryDto.Income(
+                id = id,
+                groupId = groupId,
+                creator = creator.toGroupParticipantDto(),
+                paidBy = paidBy.toGroupParticipantDto(),
+                title = title,
+                description = description,
+                amount = amount,
+                currency = currency,
+                splits = splits.map { it.toTabEntrySplitDto() },
+                createdAt = createdAt,
+                lastModifiedAt = lastModifiedAt,
+                lastModifiedBy = lastModifiedBy.toGroupParticipantDto(),
+                version = version,
+                deletedAt = deletedAt,
+                deletedBy = deletedBy?.toGroupParticipantDto(),
+            )
+        }
+
+        is TabEntry.Settlement -> {
+            TabEntryDto.Settlement(
+                id = id,
+                groupId = groupId,
+                creator = creator.toGroupParticipantDto(),
+                paidBy = paidBy.toGroupParticipantDto(),
+                title = title,
+                description = description,
+                amount = amount,
+                currency = currency,
+                receivedBy = receivedBy.toGroupParticipantDto(),
+                createdAt = createdAt,
+                lastModifiedAt = lastModifiedAt,
+                lastModifiedBy = lastModifiedBy.toGroupParticipantDto(),
+                version = version,
+                deletedAt = deletedAt,
+                deletedBy = deletedBy?.toGroupParticipantDto(),
+            )
+        }
+    }
 
 fun Group.toGroupDto(): GroupDto {
     return GroupDto(

@@ -55,24 +55,74 @@ fun GroupParticipant.toGroupParticipantEntity(): GroupParticipantEntity {
 }
 
 fun TabEntryEntity.toTabEntry(): TabEntry {
-    return TabEntry(
-        id = id!!,
-        groupId = groupId,
-        creator = creator.toGroupParticipant(),
-        paidBy = paidBy.toGroupParticipant(),
-        title = title,
-        description = description,
-        amount = amount,
-        currency = currency,
-        entryType = entryType.toEntryType(),
-        splits = splits.map { it.toTabEntrySplit() },
-        createdAt = createdAt,
-        lastModifiedAt = lastModifiedAt,
-        lastModifiedBy = lastModifiedBy.toGroupParticipant(),
-        version = version,
-        deletedAt = deletedAt,
-        deletedBy = deletedBy?.toGroupParticipant(),
-    )
+    val id = id!!
+    val creator = creator.toGroupParticipant()
+    val paidBy = paidBy.toGroupParticipant()
+    val lastModifiedBy = lastModifiedBy.toGroupParticipant()
+    val deletedBy = deletedBy?.toGroupParticipant()
+    return when (entryType) {
+        EntryTypeDatabase.EXPENSE -> {
+            TabEntry.Expense(
+                id = id,
+                groupId = groupId,
+                creator = creator,
+                paidBy = paidBy,
+                title = title,
+                description = description,
+                amount = amount,
+                currency = currency,
+                splits = splits.map { it.toTabEntrySplit() },
+                createdAt = createdAt,
+                lastModifiedAt = lastModifiedAt,
+                lastModifiedBy = lastModifiedBy,
+                version = version,
+                deletedAt = deletedAt,
+                deletedBy = deletedBy,
+            )
+        }
+
+        EntryTypeDatabase.INCOME -> {
+            TabEntry.Income(
+                id = id,
+                groupId = groupId,
+                creator = creator,
+                paidBy = paidBy,
+                title = title,
+                description = description,
+                amount = amount,
+                currency = currency,
+                splits = splits.map { it.toTabEntrySplit() },
+                createdAt = createdAt,
+                lastModifiedAt = lastModifiedAt,
+                lastModifiedBy = lastModifiedBy,
+                version = version,
+                deletedAt = deletedAt,
+                deletedBy = deletedBy,
+            )
+        }
+
+        EntryTypeDatabase.SETTLEMENT -> {
+            TabEntry.Settlement(
+                id = id,
+                groupId = groupId,
+                creator = creator,
+                paidBy = paidBy,
+                title = title,
+                description = description,
+                amount = amount,
+                currency = currency,
+                receivedBy =
+                    checkNotNull(receivedBy) { "SETTLEMENT entity $id is missing receivedBy" }
+                        .toGroupParticipant(),
+                createdAt = createdAt,
+                lastModifiedAt = lastModifiedAt,
+                lastModifiedBy = lastModifiedBy,
+                version = version,
+                deletedAt = deletedAt,
+                deletedBy = deletedBy,
+            )
+        }
+    }
 }
 
 fun TabEntrySplitEntity.toTabEntrySplit(): TabEntrySplit {
@@ -134,31 +184,79 @@ fun TabEntryHistoryEntity.toTabEntryHistory(
     paidBy: GroupParticipant,
     splits: List<TabEntrySplit>,
     deletedBy: GroupParticipant? = null,
+    receivedBy: GroupParticipant? = null,
 ): TabEntryHistory {
+    val tabEntry =
+        when (entryType) {
+            EntryTypeDatabase.EXPENSE -> {
+                TabEntry.Expense(
+                    id = tabEntryId,
+                    groupId = groupId,
+                    creator = creator,
+                    paidBy = paidBy,
+                    title = title,
+                    description = description,
+                    amount = amount,
+                    currency = currency,
+                    splits = splits,
+                    createdAt = originalCreatedAt,
+                    lastModifiedAt = changedAt,
+                    lastModifiedBy = changedByParticipant,
+                    version = version,
+                    deletedAt = if (changeType == ChangeTypeDatabase.DELETED) changedAt else null,
+                    deletedBy = deletedBy,
+                )
+            }
+
+            EntryTypeDatabase.INCOME -> {
+                TabEntry.Income(
+                    id = tabEntryId,
+                    groupId = groupId,
+                    creator = creator,
+                    paidBy = paidBy,
+                    title = title,
+                    description = description,
+                    amount = amount,
+                    currency = currency,
+                    splits = splits,
+                    createdAt = originalCreatedAt,
+                    lastModifiedAt = changedAt,
+                    lastModifiedBy = changedByParticipant,
+                    version = version,
+                    deletedAt = if (changeType == ChangeTypeDatabase.DELETED) changedAt else null,
+                    deletedBy = deletedBy,
+                )
+            }
+
+            EntryTypeDatabase.SETTLEMENT -> {
+                TabEntry.Settlement(
+                    id = tabEntryId,
+                    groupId = groupId,
+                    creator = creator,
+                    paidBy = paidBy,
+                    title = title,
+                    description = description,
+                    amount = amount,
+                    currency = currency,
+                    receivedBy =
+                        checkNotNull(receivedBy) {
+                            "SETTLEMENT history entry $id is missing receivedBy"
+                        },
+                    createdAt = originalCreatedAt,
+                    lastModifiedAt = changedAt,
+                    lastModifiedBy = changedByParticipant,
+                    version = version,
+                    deletedAt = if (changeType == ChangeTypeDatabase.DELETED) changedAt else null,
+                    deletedBy = deletedBy,
+                )
+            }
+        }
     return TabEntryHistory(
         historyId = id!!,
         changeType = changeType.toChangeType(),
         changedAt = changedAt,
         changedBy = changedByParticipant,
-        tabEntry =
-            TabEntry(
-                id = tabEntryId,
-                groupId = groupId,
-                creator = creator,
-                paidBy = paidBy,
-                title = title,
-                description = description,
-                amount = amount,
-                currency = currency,
-                entryType = entryType.toEntryType(),
-                splits = splits,
-                createdAt = originalCreatedAt,
-                lastModifiedAt = changedAt,
-                lastModifiedBy = changedByParticipant,
-                version = version,
-                deletedAt = if (changeType == ChangeTypeDatabase.DELETED) changedAt else null,
-                deletedBy = deletedBy,
-            ),
+        tabEntry = tabEntry,
     )
 }
 
@@ -182,6 +280,7 @@ fun EntryTypeDatabase.toEntryType(): EntryType {
     return when (this) {
         EntryTypeDatabase.EXPENSE -> EntryType.EXPENSE
         EntryTypeDatabase.INCOME -> EntryType.INCOME
+        EntryTypeDatabase.SETTLEMENT -> EntryType.SETTLEMENT
     }
 }
 
@@ -189,5 +288,6 @@ fun EntryType.toEntryTypeDatabase(): EntryTypeDatabase {
     return when (this) {
         EntryType.EXPENSE -> EntryTypeDatabase.EXPENSE
         EntryType.INCOME -> EntryTypeDatabase.INCOME
+        EntryType.SETTLEMENT -> EntryTypeDatabase.SETTLEMENT
     }
 }

@@ -109,11 +109,17 @@ class TabEntryHistoryEntity(
     /**
      * Whether this snapshot represents an expense or an income entry.
      */
-    @Column(name = "entry_type", nullable = false, length = 10)
+    @Column(name = "entry_type", nullable = false, length = 12)
     @Enumerated(EnumType.STRING)
     var entryType: EntryTypeDatabase,
     @Column(name = "paid_by_user_id", nullable = false)
     var paidByUserId: UserId,
+    /**
+     * The participant who received the money in a SETTLEMENT entry.
+     * Null for EXPENSE and INCOME entries.
+     */
+    @Column(name = "received_by_user_id", nullable = true)
+    var receivedByUserId: UserId? = null,
     /**
      * Original creator of the tab entry.
      */
