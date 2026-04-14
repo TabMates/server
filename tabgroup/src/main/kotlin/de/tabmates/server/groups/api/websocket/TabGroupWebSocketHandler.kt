@@ -496,6 +496,7 @@ class TabGroupWebSocketHandler(
                 description = dto.description,
                 amount = dto.amount,
                 currency = dto.currency,
+                entryType = dto.entryType,
                 splits = dto.splits.map { it.toTabEntry() },
                 tabEntryId = dto.id,
             )
@@ -543,6 +544,7 @@ class TabGroupWebSocketHandler(
                 description = dto.description,
                 amount = dto.amount,
                 currency = dto.currency,
+                entryType = dto.entryType,
                 splits = dto.splits.map { it.toTabEntry() },
             )
 

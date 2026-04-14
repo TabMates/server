@@ -2,6 +2,7 @@ package de.tabmates.server.groups.api.dto
 
 import de.tabmates.server.common.domain.type.GroupId
 import de.tabmates.server.common.domain.type.TabEntryId
+import de.tabmates.server.groups.domain.model.EntryType
 import java.math.BigDecimal
 import java.time.Instant
 import java.util.Currency
@@ -15,6 +16,7 @@ data class TabEntryDto(
     val description: String,
     val amount: BigDecimal,
     val currency: Currency,
+    val entryType: EntryType,
     val splits: List<TabEntrySplitDto>,
     val createdAt: Instant,
     val lastModifiedAt: Instant,

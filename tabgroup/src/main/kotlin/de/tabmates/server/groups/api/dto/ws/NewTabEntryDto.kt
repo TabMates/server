@@ -5,7 +5,7 @@ import de.tabmates.server.common.domain.type.TabEntryId
 import de.tabmates.server.common.domain.type.TabEntrySplitId
 import de.tabmates.server.common.domain.type.UserId
 import de.tabmates.server.groups.api.dto.SplitDto
-import de.tabmates.server.groups.api.dto.TabEntrySplitDto
+import de.tabmates.server.groups.domain.model.EntryType
 import java.math.BigDecimal
 import java.util.Currency
 
@@ -17,6 +17,7 @@ data class NewTabEntryDto(
     val description: String,
     val amount: BigDecimal,
     val currency: Currency,
+    val entryType: EntryType,
     val splits: List<NewTabEntrySplitDto>,
 )
 

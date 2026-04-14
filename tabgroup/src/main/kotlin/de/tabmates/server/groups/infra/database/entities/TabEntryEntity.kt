@@ -3,12 +3,15 @@ package de.tabmates.server.groups.infra.database.entities
 import de.tabmates.server.common.domain.type.GroupId
 import de.tabmates.server.common.domain.type.TabEntryId
 import de.tabmates.server.common.domain.type.UserId
+import de.tabmates.server.groups.infra.database.entities.types.EntryTypeDatabase
 import jakarta.persistence.AttributeConverter
 import jakarta.persistence.CascadeType
 import jakarta.persistence.Column
 import jakarta.persistence.Convert
 import jakarta.persistence.Converter
 import jakarta.persistence.Entity
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
 import jakarta.persistence.FetchType
 import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
@@ -69,6 +72,12 @@ class TabEntryEntity(
     @Column(nullable = false, length = 3)
     @Convert(converter = CurrencyConverter::class)
     var currency: Currency,
+    /**
+     * Whether this entry represents an expense (money flowing out) or an income (money flowing in).
+     */
+    @Column(name = "entry_type", nullable = false, length = 10)
+    @Enumerated(EnumType.STRING)
+    var entryType: EntryTypeDatabase,
     @Column(
         name = "group_id",
         nullable = false,
