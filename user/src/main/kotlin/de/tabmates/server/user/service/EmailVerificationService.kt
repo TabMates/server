@@ -108,6 +108,7 @@ class EmailVerificationService(
         )
     }
 
+    @Transactional
     @Scheduled(cron = "0 0 3 * * *") // Every day at 3 AM
     fun cleanupExpiredTokens() {
         emailVerificationTokenRepository.deleteByExpiresAtLessThan(Instant.now())
