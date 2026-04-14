@@ -12,4 +12,10 @@ enum class EntryTypeDatabase {
      * [paidBy] collected/received the money; splits define how it is distributed to participants.
      */
     INCOME,
+
+    /**
+     * A direct payment from one participant to another to settle outstanding debts.
+     * [paidBy] sent the money; [receivedBy] received it. Splits are always empty.
+     */
+    SETTLEMENT,
 }

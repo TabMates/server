@@ -18,6 +18,7 @@ import de.tabmates.server.groups.domain.event.GroupMetadataChangedEvent
 import de.tabmates.server.groups.domain.event.GroupParticipantJoinedEvent
 import de.tabmates.server.groups.domain.event.GroupParticipantLeftEvent
 import de.tabmates.server.groups.domain.event.TabEntryDeletedEvent
+import de.tabmates.server.groups.domain.exception.InvalidTabEntryException
 import de.tabmates.server.groups.service.GroupService
 import de.tabmates.server.groups.service.TabEntryService
 import org.slf4j.LoggerFactory
@@ -254,6 +255,16 @@ class TabGroupWebSocketHandler(
                         message = "Incoming JSON or UUID is invalid",
                     ),
             )
+        } catch (e: InvalidTabEntryException) {
+            logger.warn("Invalid tab entry from session ${session.id}: ${e.message}")
+            sendError(
+                session = userSession.session,
+                error =
+                    ErrorDto(
+                        code = "INVALID_TAB_ENTRY",
+                        message = e.message ?: "Invalid tab entry",
+                    ),
+            )
         }
     }
 
@@ -488,18 +499,49 @@ class TabGroupWebSocketHandler(
         }
 
         val savedTabEntry =
-            tabEntryService.addTabEntry(
-                groupId = dto.groupId,
-                creatorId = senderId,
-                paidByUserId = dto.paidByUserId,
-                title = dto.title,
-                description = dto.description,
-                amount = dto.amount,
-                currency = dto.currency,
-                entryType = dto.entryType,
-                splits = dto.splits.map { it.toTabEntry() },
-                tabEntryId = dto.id,
-            )
+            when (dto) {
+                is NewTabEntryDto.Expense -> {
+                    tabEntryService.addExpense(
+                        groupId = dto.groupId,
+                        creatorId = senderId,
+                        paidByUserId = dto.paidByUserId,
+                        title = dto.title,
+                        description = dto.description,
+                        amount = dto.amount,
+                        currency = dto.currency,
+                        splits = dto.splits.map { it.toTabEntry() },
+                        tabEntryId = dto.id,
+                    )
+                }
+
+                is NewTabEntryDto.Income -> {
+                    tabEntryService.addIncome(
+                        groupId = dto.groupId,
+                        creatorId = senderId,
+                        paidByUserId = dto.paidByUserId,
+                        title = dto.title,
+                        description = dto.description,
+                        amount = dto.amount,
+                        currency = dto.currency,
+                        splits = dto.splits.map { it.toTabEntry() },
+                        tabEntryId = dto.id,
+                    )
+                }
+
+                is NewTabEntryDto.Settlement -> {
+                    tabEntryService.addSettlement(
+                        groupId = dto.groupId,
+                        creatorId = senderId,
+                        paidByUserId = dto.paidByUserId,
+                        receivedByUserId = dto.receivedByUserId,
+                        title = dto.title,
+                        description = dto.description,
+                        amount = dto.amount,
+                        currency = dto.currency,
+                        tabEntryId = dto.id,
+                    )
+                }
+            }
 
         broadcastToGroup(
             groupId = dto.groupId,
@@ -522,7 +564,8 @@ class TabGroupWebSocketHandler(
             return
         }
 
-        if (dto.id == null) {
+        val tabEntryId = dto.id
+        if (tabEntryId == null) {
             logger.warn("Received update for tab entry with null id from user $senderId")
             sendError(
                 session = session,
@@ -536,17 +579,46 @@ class TabGroupWebSocketHandler(
         }
 
         val savedTabEntry =
-            tabEntryService.updateTabEntry(
-                tabEntryId = dto.id,
-                modifiedByUserId = senderId,
-                paidByUserId = dto.paidByUserId,
-                title = dto.title,
-                description = dto.description,
-                amount = dto.amount,
-                currency = dto.currency,
-                entryType = dto.entryType,
-                splits = dto.splits.map { it.toTabEntry() },
-            )
+            when (dto) {
+                is NewTabEntryDto.Expense -> {
+                    tabEntryService.updateExpense(
+                        tabEntryId = tabEntryId,
+                        modifiedByUserId = senderId,
+                        paidByUserId = dto.paidByUserId,
+                        title = dto.title,
+                        description = dto.description,
+                        amount = dto.amount,
+                        currency = dto.currency,
+                        splits = dto.splits.map { it.toTabEntry() },
+                    )
+                }
+
+                is NewTabEntryDto.Income -> {
+                    tabEntryService.updateIncome(
+                        tabEntryId = tabEntryId,
+                        modifiedByUserId = senderId,
+                        paidByUserId = dto.paidByUserId,
+                        title = dto.title,
+                        description = dto.description,
+                        amount = dto.amount,
+                        currency = dto.currency,
+                        splits = dto.splits.map { it.toTabEntry() },
+                    )
+                }
+
+                is NewTabEntryDto.Settlement -> {
+                    tabEntryService.updateSettlement(
+                        tabEntryId = tabEntryId,
+                        modifiedByUserId = senderId,
+                        paidByUserId = dto.paidByUserId,
+                        receivedByUserId = dto.receivedByUserId,
+                        title = dto.title,
+                        description = dto.description,
+                        amount = dto.amount,
+                        currency = dto.currency,
+                    )
+                }
+            }
 
         broadcastToGroup(
             groupId = dto.groupId,

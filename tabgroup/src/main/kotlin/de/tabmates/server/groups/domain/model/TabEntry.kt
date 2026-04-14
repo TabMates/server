@@ -9,28 +9,104 @@ import java.time.Instant
 import java.util.Currency
 
 /**
- * Represents a financial entry (expense or income) within a group.
+ * Represents a financial entry within a group.
+ *
+ * Subtypes:
+ * - [Expense] – money flows out; carried by [Expense.splits].
+ * - [Income]  – money flows in (refund, cashback …); carried by [Income.splits].
+ * - [Settlement] – direct transfer between two participants; carried by [Settlement.receivedBy].
  */
-data class TabEntry(
-    val id: TabEntryId,
-    val groupId: GroupId,
-    val creator: GroupParticipant,
-    val paidBy: GroupParticipant,
-    val title: String,
-    val description: String,
-    val amount: BigDecimal,
-    val currency: Currency,
-    val entryType: EntryType,
-    val splits: List<TabEntrySplit>,
-    val createdAt: Instant,
-    val lastModifiedAt: Instant,
-    val lastModifiedBy: GroupParticipant,
-    val version: Int,
-    val deletedAt: Instant?,
-    val deletedBy: GroupParticipant?,
-) {
-    val isDeleted: Boolean
-        get() = deletedAt != null
+sealed class TabEntry {
+    abstract val id: TabEntryId
+    abstract val groupId: GroupId
+    abstract val creator: GroupParticipant
+    abstract val paidBy: GroupParticipant
+    abstract val title: String
+    abstract val description: String
+    abstract val amount: BigDecimal
+    abstract val currency: Currency
+    abstract val entryType: EntryType
+    abstract val createdAt: Instant
+    abstract val lastModifiedAt: Instant
+    abstract val lastModifiedBy: GroupParticipant
+    abstract val version: Int
+    abstract val deletedAt: Instant?
+    abstract val deletedBy: GroupParticipant?
+
+    val isDeleted: Boolean get() = deletedAt != null
+
+    /**
+     * A regular expense: money flows out of the group.
+     * [paidBy] covered the cost; [splits] define what each participant owes.
+     */
+    data class Expense(
+        override val id: TabEntryId,
+        override val groupId: GroupId,
+        override val creator: GroupParticipant,
+        override val paidBy: GroupParticipant,
+        override val title: String,
+        override val description: String,
+        override val amount: BigDecimal,
+        override val currency: Currency,
+        val splits: List<TabEntrySplit>,
+        override val createdAt: Instant,
+        override val lastModifiedAt: Instant,
+        override val lastModifiedBy: GroupParticipant,
+        override val version: Int,
+        override val deletedAt: Instant?,
+        override val deletedBy: GroupParticipant?,
+    ) : TabEntry() {
+        override val entryType: EntryType = EntryType.EXPENSE
+    }
+
+    /**
+     * An income event: money flows into the group (e.g. refund, reimbursement, cashback).
+     * [paidBy] collected the money on behalf of the group; [splits] redistribute it to participants.
+     */
+    data class Income(
+        override val id: TabEntryId,
+        override val groupId: GroupId,
+        override val creator: GroupParticipant,
+        override val paidBy: GroupParticipant,
+        override val title: String,
+        override val description: String,
+        override val amount: BigDecimal,
+        override val currency: Currency,
+        val splits: List<TabEntrySplit>,
+        override val createdAt: Instant,
+        override val lastModifiedAt: Instant,
+        override val lastModifiedBy: GroupParticipant,
+        override val version: Int,
+        override val deletedAt: Instant?,
+        override val deletedBy: GroupParticipant?,
+    ) : TabEntry() {
+        override val entryType: EntryType = EntryType.INCOME
+    }
+
+    /**
+     * A direct payment from one participant to another to settle outstanding debts.
+     * [paidBy] sent the money; [receivedBy] received it.
+     * Balance calculation is entirely the client's responsibility.
+     */
+    data class Settlement(
+        override val id: TabEntryId,
+        override val groupId: GroupId,
+        override val creator: GroupParticipant,
+        override val paidBy: GroupParticipant,
+        override val title: String,
+        override val description: String,
+        override val amount: BigDecimal,
+        override val currency: Currency,
+        val receivedBy: GroupParticipant,
+        override val createdAt: Instant,
+        override val lastModifiedAt: Instant,
+        override val lastModifiedBy: GroupParticipant,
+        override val version: Int,
+        override val deletedAt: Instant?,
+        override val deletedBy: GroupParticipant?,
+    ) : TabEntry() {
+        override val entryType: EntryType = EntryType.SETTLEMENT
+    }
 }
 
 /**
@@ -78,19 +154,27 @@ data class TabEntrySplit(
 )
 
 /**
- * Discriminates between the two directions money can flow within a group.
+ * Discriminates between the directions money can flow within a group.
  */
 enum class EntryType {
     /**
      * A regular expense: money flows out of the group.
-     * [TabEntry.paidBy] covered the cost; [TabEntry.splits] define what each participant owes.
+     * [TabEntry.Income.paidBy] covered the cost;
+     * [TabEntry.Income.splits] define what each participant owes.
      */
     EXPENSE,
 
     /**
      * An income event: money flows into the group (e.g. refund, reimbursement, cashback).
-     * [TabEntry.paidBy] is the person who collected/received the money on behalf of the group;
-     * [TabEntry.splits] define how the incoming amount is redistributed to participants.
+     * [TabEntry.Income.paidBy] is the person who collected/received the money on behalf of the group;
+     * [TabEntry.Income.splits] define how the incoming amount is redistributed to participants.
      */
     INCOME,
+
+    /**
+     * A direct payment from one participant to another to settle outstanding debts.
+     * [TabEntry.Settlement.paidBy] is the participant who sent the money;
+     * [TabEntry.Settlement.receivedBy] is the participant who received it.
+     */
+    SETTLEMENT,
 }

@@ -75,7 +75,7 @@ class TabEntryEntity(
     /**
      * Whether this entry represents an expense (money flowing out) or an income (money flowing in).
      */
-    @Column(name = "entry_type", nullable = false, length = 10)
+    @Column(name = "entry_type", nullable = false, length = 12)
     @Enumerated(EnumType.STRING)
     var entryType: EntryTypeDatabase,
     @Column(
@@ -113,6 +113,19 @@ class TabEntryEntity(
         updatable = false,
     )
     var paidBy: GroupParticipantEntity,
+    /**
+     * The participant who received the money. Non-null only for SETTLEMENT entries.
+     */
+    @Column(name = "received_by_user_id", nullable = true)
+    var receivedByUserId: UserId? = null,
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(
+        name = "received_by_user_id",
+        nullable = true,
+        insertable = false,
+        updatable = false,
+    )
+    var receivedBy: GroupParticipantEntity? = null,
     /**
      * How this expense is split among participants.
      * Each split defines how much each participant owes.

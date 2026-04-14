@@ -1,25 +1,73 @@
 package de.tabmates.server.groups.api.dto.ws
 
+import com.fasterxml.jackson.annotation.JsonSubTypes
+import com.fasterxml.jackson.annotation.JsonTypeInfo
 import de.tabmates.server.common.domain.type.GroupId
 import de.tabmates.server.common.domain.type.TabEntryId
 import de.tabmates.server.common.domain.type.TabEntrySplitId
 import de.tabmates.server.common.domain.type.UserId
 import de.tabmates.server.groups.api.dto.SplitDto
-import de.tabmates.server.groups.domain.model.EntryType
 import java.math.BigDecimal
 import java.util.Currency
 
-data class NewTabEntryDto(
-    val id: TabEntryId? = null,
-    val groupId: GroupId,
-    val paidByUserId: UserId,
-    val title: String,
-    val description: String,
-    val amount: BigDecimal,
-    val currency: Currency,
-    val entryType: EntryType,
-    val splits: List<NewTabEntrySplitDto>,
+/**
+ * Incoming DTO for a new or updated tab entry.
+ *
+ * The `entryType` JSON property is used as the type discriminator by Jackson.
+ */
+@JsonTypeInfo(
+    use = JsonTypeInfo.Id.NAME,
+    include = JsonTypeInfo.As.PROPERTY,
+    property = "entryType",
 )
+@JsonSubTypes(
+    JsonSubTypes.Type(value = NewTabEntryDto.Expense::class, name = "EXPENSE"),
+    JsonSubTypes.Type(value = NewTabEntryDto.Income::class, name = "INCOME"),
+    JsonSubTypes.Type(value = NewTabEntryDto.Settlement::class, name = "SETTLEMENT"),
+)
+sealed class NewTabEntryDto {
+    abstract val id: TabEntryId?
+    abstract val groupId: GroupId
+    abstract val paidByUserId: UserId
+    abstract val title: String
+    abstract val description: String
+    abstract val amount: BigDecimal
+    abstract val currency: Currency
+
+    data class Expense(
+        override val id: TabEntryId? = null,
+        override val groupId: GroupId,
+        override val paidByUserId: UserId,
+        override val title: String,
+        override val description: String,
+        override val amount: BigDecimal,
+        override val currency: Currency,
+        val splits: List<NewTabEntrySplitDto>,
+    ) : NewTabEntryDto()
+
+    data class Income(
+        override val id: TabEntryId? = null,
+        override val groupId: GroupId,
+        override val paidByUserId: UserId,
+        override val title: String,
+        override val description: String,
+        override val amount: BigDecimal,
+        override val currency: Currency,
+        val splits: List<NewTabEntrySplitDto>,
+    ) : NewTabEntryDto()
+
+    data class Settlement(
+        override val id: TabEntryId? = null,
+        override val groupId: GroupId,
+        override val paidByUserId: UserId,
+        override val title: String,
+        override val description: String,
+        override val amount: BigDecimal,
+        override val currency: Currency,
+        /** The user ID of the participant who received the money. */
+        val receivedByUserId: UserId,
+    ) : NewTabEntryDto()
+}
 
 data class NewTabEntrySplitDto(
     val id: TabEntrySplitId? = null,
