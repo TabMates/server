@@ -29,6 +29,7 @@ import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
+import java.util.Currency
 import java.util.UUID
 
 @Service
@@ -64,6 +65,7 @@ class GroupService(
     fun createGroup(
         title: String,
         description: String?,
+        defaultCurrencyCode: String,
         creatorId: UserId,
         participantsUserIds: Set<UserId>,
     ): Group {
@@ -78,6 +80,7 @@ class GroupService(
                 GroupEntity(
                     title = title,
                     description = description,
+                    defaultCurrency = Currency.getInstance(defaultCurrencyCode),
                     creator = creator,
                     participants = setOf(creator) + otherParticipants,
                 ),
@@ -96,6 +99,7 @@ class GroupService(
     fun updateGroup(
         title: String,
         description: String?,
+        defaultCurrencyCode: String,
         groupId: GroupId,
         requestedUserId: UserId,
     ): Group {
@@ -110,6 +114,7 @@ class GroupService(
 
         group.title = title
         group.description = description
+        group.defaultCurrency = Currency.getInstance(defaultCurrencyCode)
 
         val lastTabEntry = lastTabEntryForGroup(groupId)
         return groupRepository

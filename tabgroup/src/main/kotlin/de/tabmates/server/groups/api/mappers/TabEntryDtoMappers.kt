@@ -81,6 +81,7 @@ fun Group.toGroupDto(): GroupDto {
         id = id,
         title = title,
         description = description,
+        defaultCurrencyCode = defaultCurrency.currencyCode,
         participants = participants.map { it.toGroupParticipantDto() }.toSet(),
         creator = creator.toGroupParticipantDto(),
         lastActivityAt = lastActivityAt,
