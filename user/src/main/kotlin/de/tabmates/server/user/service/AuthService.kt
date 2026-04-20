@@ -12,6 +12,7 @@ import de.tabmates.server.user.domain.exception.UserNotAnonymousException
 import de.tabmates.server.user.domain.exception.UserNotFoundException
 import de.tabmates.server.user.domain.model.AuthenticatedUser
 import de.tabmates.server.user.domain.model.User
+import de.tabmates.server.user.domain.model.UserType
 import de.tabmates.server.user.infra.database.entities.AnonymousUserEntity
 import de.tabmates.server.user.infra.database.entities.RefreshTokenEntity
 import de.tabmates.server.user.infra.database.entities.RegisteredUserEntity
@@ -27,6 +28,8 @@ import org.springframework.transaction.annotation.Transactional
 import java.security.MessageDigest
 import java.time.Instant
 import java.util.Base64
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
 
 @Service
 class AuthService(
@@ -38,6 +41,9 @@ class AuthService(
     private val emailVerificationService: EmailVerificationService,
     private val eventPublisher: EventPublisher,
 ) {
+    private val registeredUserRefreshTokenValidity = 30.days
+    private val anonymousUserRefreshTokenValidity = 365.days
+
     @Transactional
     fun register(
         email: String,
@@ -76,18 +82,19 @@ class AuthService(
     }
 
     @Transactional
-    fun registerAnonymous(
-        username: String,
-        password: String,
-    ): User {
+    fun registerAnonymous(username: String): AuthenticatedUser {
         val savedUser =
             anonymousUserRepository
                 .saveAndFlush(
                     AnonymousUserEntity(
                         username = username.trim(),
-                        hashedPassword = passwordEncoder.encode(password),
                     ),
                 ).toUser()
+
+        val accessToken = jwtService.generateAccessToken(savedUser.id)
+        val refreshToken = jwtService.generateRefreshToken(savedUser.id, anonymousUserRefreshTokenValidity)
+
+        storeRefreshToken(savedUser.id, refreshToken, anonymousUserRefreshTokenValidity)
 
         eventPublisher.publish(
             event =
@@ -97,7 +104,11 @@ class AuthService(
                 ),
         )
 
-        return savedUser
+        return AuthenticatedUser(
+            user = savedUser,
+            accessToken = accessToken,
+            refreshToken = refreshToken,
+        )
     }
 
     fun login(
@@ -123,40 +134,9 @@ class AuthService(
 
         return user.id?.let { userId ->
             val accessToken = jwtService.generateAccessToken(userId)
-            val refreshToken = jwtService.generateRefreshToken(userId)
+            val refreshToken = jwtService.generateRefreshToken(userId, registeredUserRefreshTokenValidity)
 
-            storeRefreshToken(userId, refreshToken)
-
-            AuthenticatedUser(
-                user = user.toUser(),
-                accessToken = accessToken,
-                refreshToken = refreshToken,
-            )
-        } ?: throw UserNotFoundException()
-    }
-
-    fun loginAnonymous(
-        userId: UserId,
-        password: String,
-    ): AuthenticatedUser {
-        val user =
-            anonymousUserRepository.findByIdOrNull(userId)
-                ?: throw InvalidCredentialsException()
-
-        val passwordMatches =
-            passwordEncoder.matches(
-                rawPassword = password,
-                hashedPassword = user.hashedPassword,
-            )
-        if (!passwordMatches) {
-            throw InvalidCredentialsException()
-        }
-
-        return user.id?.let { userId ->
-            val accessToken = jwtService.generateAccessToken(userId)
-            val refreshToken = jwtService.generateRefreshToken(userId)
-
-            storeRefreshToken(userId, refreshToken)
+            storeRefreshToken(userId, refreshToken, registeredUserRefreshTokenValidity)
 
             AuthenticatedUser(
                 user = user.toUser(),
@@ -189,10 +169,11 @@ class AuthService(
             hashedToken = hashed,
         )
 
+        val refreshTokenValidity = getRefreshTokenValidity(user.userType)
         val newAccessToken = jwtService.generateAccessToken(userId)
-        val newRefreshToken = jwtService.generateRefreshToken(userId)
+        val newRefreshToken = jwtService.generateRefreshToken(userId, refreshTokenValidity)
 
-        storeRefreshToken(userId, newRefreshToken)
+        storeRefreshToken(userId, newRefreshToken, refreshTokenValidity)
 
         return AuthenticatedUser(
             user = user,
@@ -266,9 +247,10 @@ class AuthService(
     private fun storeRefreshToken(
         userId: UserId,
         token: String,
+        validity: Duration,
     ) {
         val hashedToken = hashToken(token)
-        val expiresAt = Instant.now().plusMillis(jwtService.refreshTokenValidity.inWholeMilliseconds)
+        val expiresAt = Instant.now().plusMillis(validity.inWholeMilliseconds)
 
         refreshTokenRepository.save(
             RefreshTokenEntity(
@@ -283,6 +265,13 @@ class AuthService(
         val digest = MessageDigest.getInstance("SHA-256")
         val hashBytes = digest.digest(token.encodeToByteArray())
         return Base64.getEncoder().encodeToString(hashBytes)
+    }
+
+    private fun getRefreshTokenValidity(userType: UserType): Duration {
+        return when (userType) {
+            UserType.REGISTERED -> registeredUserRefreshTokenValidity
+            UserType.ANONYMOUS -> anonymousUserRefreshTokenValidity
+        }
     }
 
     @Scheduled(cron = "0 0 3 * * *") // Every day at 3 AM

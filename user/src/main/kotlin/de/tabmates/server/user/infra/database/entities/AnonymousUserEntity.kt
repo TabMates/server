@@ -26,8 +26,6 @@ class AnonymousUserEntity(
     var id: UserId? = null,
     @Column(nullable = false)
     var username: String,
-    @Column(nullable = false)
-    var hashedPassword: String,
     @CreationTimestamp
     var createdAt: Instant = Instant.now(),
     @UpdateTimestamp

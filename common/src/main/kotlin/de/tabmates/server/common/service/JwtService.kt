@@ -10,7 +10,7 @@ import org.springframework.stereotype.Service
 import java.time.Instant
 import java.util.Date
 import kotlin.io.encoding.Base64
-import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
 @Service
@@ -23,7 +23,7 @@ class JwtService(
             Base64.Default.decode(secretBase64),
         )
     private val accessTokenValidity = expirationMinutes.minutes
-    val refreshTokenValidity = 30.days
+    // refreshTokenValidity depends on registered or anonymous user and is saved in [AuthService]
 
     fun generateAccessToken(userId: UserId): String {
         return generateToken(
@@ -33,7 +33,10 @@ class JwtService(
         )
     }
 
-    fun generateRefreshToken(userId: UserId): String {
+    fun generateRefreshToken(
+        userId: UserId,
+        refreshTokenValidity: Duration,
+    ): String {
         return generateToken(
             userId = userId,
             type = "refresh",
