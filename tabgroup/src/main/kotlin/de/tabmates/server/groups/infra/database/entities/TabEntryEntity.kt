@@ -3,12 +3,11 @@ package de.tabmates.server.groups.infra.database.entities
 import de.tabmates.server.common.domain.type.GroupId
 import de.tabmates.server.common.domain.type.TabEntryId
 import de.tabmates.server.common.domain.type.UserId
+import de.tabmates.server.groups.infra.database.converters.CurrencyConverter
 import de.tabmates.server.groups.infra.database.entities.types.EntryTypeDatabase
-import jakarta.persistence.AttributeConverter
 import jakarta.persistence.CascadeType
 import jakarta.persistence.Column
 import jakarta.persistence.Convert
-import jakarta.persistence.Converter
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
@@ -181,11 +180,4 @@ class TabEntryEntity(
 ) {
     val isDeleted: Boolean
         get() = deletedAt != null
-}
-
-@Converter(autoApply = false)
-class CurrencyConverter : AttributeConverter<Currency, String> {
-    override fun convertToDatabaseColumn(attribute: Currency?): String? = attribute?.currencyCode
-
-    override fun convertToEntityAttribute(dbData: String?): Currency? = dbData?.let { Currency.getInstance(it) }
 }

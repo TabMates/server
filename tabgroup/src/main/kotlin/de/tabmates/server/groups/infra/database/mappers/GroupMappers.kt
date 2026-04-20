@@ -25,6 +25,7 @@ fun GroupEntity.toGroup(lastTabEntry: TabEntry? = null): Group {
         id = this.id!!,
         title = this.title,
         description = this.description,
+        defaultCurrency = this.defaultCurrency,
         participants =
             this.participants
                 .map {

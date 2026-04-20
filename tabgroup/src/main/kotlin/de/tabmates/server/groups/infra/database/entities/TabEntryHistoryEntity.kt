@@ -4,6 +4,7 @@ import de.tabmates.server.common.domain.type.GroupId
 import de.tabmates.server.common.domain.type.TabEntryHistoryId
 import de.tabmates.server.common.domain.type.TabEntryId
 import de.tabmates.server.common.domain.type.UserId
+import de.tabmates.server.groups.infra.database.converters.CurrencyConverter
 import de.tabmates.server.groups.infra.database.entities.types.ChangeTypeDatabase
 import de.tabmates.server.groups.infra.database.entities.types.EntryTypeDatabase
 import jakarta.persistence.Column

@@ -1,7 +1,9 @@
 package de.tabmates.server.groups.infra.database.entities
 
 import de.tabmates.server.common.domain.type.GroupId
+import de.tabmates.server.groups.infra.database.converters.CurrencyConverter
 import jakarta.persistence.Column
+import jakarta.persistence.Convert
 import jakarta.persistence.Entity
 import jakarta.persistence.FetchType
 import jakarta.persistence.GeneratedValue
@@ -15,6 +17,7 @@ import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
 import org.hibernate.annotations.CreationTimestamp
 import java.time.Instant
+import java.util.Currency
 
 @Entity
 @Table(
@@ -29,6 +32,9 @@ class GroupEntity(
     var title: String,
     @Column(nullable = true, length = 1000)
     var description: String? = null,
+    @Column(name = "default_currency", nullable = false, length = 3)
+    @Convert(converter = CurrencyConverter::class)
+    var defaultCurrency: Currency,
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "creator_id", nullable = false)
     var creator: GroupParticipantEntity,

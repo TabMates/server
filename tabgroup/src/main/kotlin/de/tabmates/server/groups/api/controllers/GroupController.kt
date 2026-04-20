@@ -82,6 +82,7 @@ class GroupController(
                 participantsUserIds = body.otherParticipantUserIds.toSet(),
                 title = body.title,
                 description = body.description,
+                defaultCurrencyCode = body.defaultCurrencyCode,
             ).toGroupDto()
     }
 
@@ -96,6 +97,7 @@ class GroupController(
                 requestedUserId = requestedUserId,
                 title = body.title,
                 description = body.description,
+                defaultCurrencyCode = body.defaultCurrencyCode,
             ).toGroupDto()
     }
 
