@@ -1,6 +1,8 @@
-package de.tabmates.server.user.api.exceptionhanding
+package de.tabmates.server.user.api.exceptionhandling
 
 import de.tabmates.server.user.domain.exception.EmailNotVerifiedException
+import de.tabmates.server.user.domain.exception.EmailVerificationTokenAlreadyUsedException
+import de.tabmates.server.user.domain.exception.EmailVerificationTokenExpiredException
 import de.tabmates.server.user.domain.exception.InvalidCredentialsException
 import de.tabmates.server.user.domain.exception.RateLimitException
 import de.tabmates.server.user.domain.exception.SamePasswordException
@@ -45,6 +47,22 @@ class AuthExceptionHandler {
     fun onInvalidCredentials(e: InvalidCredentialsException) =
         mapOf(
             "code" to "INVALID_CREDENTIALS",
+            "message" to e.message,
+        )
+
+    @ExceptionHandler(EmailVerificationTokenAlreadyUsedException::class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    fun onEmailVerificationTokenAlreadyUsed(e: EmailVerificationTokenAlreadyUsedException) =
+        mapOf(
+            "code" to "EMAIL_VERIFICATION_TOKEN_ALREADY_USED",
+            "message" to e.message,
+        )
+
+    @ExceptionHandler(EmailVerificationTokenExpiredException::class)
+    @ResponseStatus(HttpStatus.GONE)
+    fun onEmailVerificationTokenExpired(e: EmailVerificationTokenExpiredException) =
+        mapOf(
+            "code" to "EMAIL_VERIFICATION_TOKEN_EXPIRED",
             "message" to e.message,
         )
 

@@ -3,6 +3,8 @@ package de.tabmates.server.user.service
 import de.tabmates.server.common.domain.events.user.UserEvent
 import de.tabmates.server.common.domain.exception.InvalidTokenException
 import de.tabmates.server.common.infra.messagequeue.EventPublisher
+import de.tabmates.server.user.domain.exception.EmailVerificationTokenAlreadyUsedException
+import de.tabmates.server.user.domain.exception.EmailVerificationTokenExpiredException
 import de.tabmates.server.user.domain.exception.UserNotFoundException
 import de.tabmates.server.user.domain.model.EmailVerificationToken
 import de.tabmates.server.user.infra.database.entities.EmailVerificationTokenEntity
@@ -79,11 +81,11 @@ class EmailVerificationService(
                 ?: throw InvalidTokenException("Email verification token is invalid")
 
         if (verificationToken.isUsed) {
-            throw InvalidTokenException("Email verification token has already been used")
+            throw EmailVerificationTokenAlreadyUsedException()
         }
 
         if (verificationToken.isExpired) {
-            throw InvalidTokenException("Email verification token has expired")
+            throw EmailVerificationTokenExpiredException()
         }
 
         emailVerificationTokenRepository.save(
