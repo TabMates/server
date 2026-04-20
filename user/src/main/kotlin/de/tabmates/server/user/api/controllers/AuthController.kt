@@ -6,7 +6,6 @@ import de.tabmates.server.user.api.dto.AuthenticatedUserDto
 import de.tabmates.server.user.api.dto.ChangePasswordRequest
 import de.tabmates.server.user.api.dto.ChangeUsernameRequest
 import de.tabmates.server.user.api.dto.EmailRequest
-import de.tabmates.server.user.api.dto.LoginAnonymousRequest
 import de.tabmates.server.user.api.dto.LoginRequest
 import de.tabmates.server.user.api.dto.MigrateToRegisteredRequest
 import de.tabmates.server.user.api.dto.RefreshRequest
@@ -58,18 +57,17 @@ class AuthController(
 
     @PostMapping("/register-anonymous")
     @IpRateLimit(
-        requests = 10,
+        requests = 5,
         duration = 1L,
-        unit = TimeUnit.HOURS,
+        unit = TimeUnit.DAYS,
     )
     fun registerAnonymous(
         @Valid @RequestBody body: RegisterAnonymousRequest,
-    ): UserDto {
+    ): AuthenticatedUserDto {
         return authService
             .registerAnonymous(
                 username = body.username,
-                password = body.password,
-            ).toUserDto()
+            ).toAuthenticatedUserDto()
     }
 
     @PostMapping("/migrate-to-registered")
@@ -101,22 +99,6 @@ class AuthController(
         return authService
             .login(
                 email = body.email,
-                password = body.password,
-            ).toAuthenticatedUserDto()
-    }
-
-    @PostMapping("/login-anonymous")
-    @IpRateLimit(
-        requests = 10,
-        duration = 1L,
-        unit = TimeUnit.HOURS,
-    )
-    fun loginAnonymous(
-        @Valid @RequestBody body: LoginAnonymousRequest,
-    ): AuthenticatedUserDto {
-        return authService
-            .loginAnonymous(
-                userId = body.userId,
                 password = body.password,
             ).toAuthenticatedUserDto()
     }
