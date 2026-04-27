@@ -19,7 +19,7 @@ tabmates:
     url: ${TABMATES_EMAIL_URL}
   rate-limit:
     ip:
-      apply-limit: true
+      apply-limit: false
   web-socket:
     allowed-origin: ${TABMATES_EMAIL_URL}
 
