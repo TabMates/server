@@ -93,7 +93,6 @@ fun GroupParticipant.toGroupParticipantDto(): GroupParticipantDto {
     return GroupParticipantDto(
         userId = userId,
         username = username,
-        email = email,
         userType = userType.toUserTypeDto(),
     )
 }
