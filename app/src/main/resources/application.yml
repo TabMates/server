@@ -109,6 +109,9 @@ tabmates:
       window-hours: 24
       alert-email: "${TABMATES_QUOTA_ALERT_EMAIL:}"
       alert-milestones: 100,250,400
+  currency-api:
+    api-key: "${CURRENCY_EXCHANGE_API_KEY}"
+    base-url: "https://api.currencyapi.com"
 
 nginx:
   trusted-ips:
