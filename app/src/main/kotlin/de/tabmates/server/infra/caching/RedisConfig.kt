@@ -22,8 +22,10 @@ class RedisConfig {
         val polymorphicTypeValidator =
             BasicPolymorphicTypeValidator
                 .builder()
-                .allowIfSubType("java.util.") // Allow Java lists
-                .allowIfSubType("kotlin.collections.") // Kotlin collections
+                .allowIfSubType("java.util.")
+                .allowIfSubType("java.math.")
+                .allowIfSubType("java.time.")
+                .allowIfSubType("kotlin.collections.")
                 .allowIfSubType("de.tabmates.server.")
                 .build()
 
@@ -49,8 +51,14 @@ class RedisConfig {
             .builder(connectionFactory)
             .cacheDefaults(cacheConfig)
             .withCacheConfiguration(
-                "messages",
+                "tabEntries",
                 cacheConfig.entryTtl(Duration.ofMinutes(30)),
+            ).withCacheConfiguration(
+                "currencies",
+                cacheConfig.entryTtl(Duration.ofDays(7)),
+            ).withCacheConfiguration(
+                "currencyRates",
+                cacheConfig.entryTtl(Duration.ofDays(7)),
             ).transactionAware()
             .build()
     }

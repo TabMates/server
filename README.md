@@ -106,6 +106,10 @@ SMTP_PASSWORD=your_smtp_password
 TABMATES_API_KEY=your_api_key
 TABMATES_EMAIL_URL=https://your-app-url.com
 
+# Currency exchange (https://currencyapi.com) – used by the daily refresh of
+# currency definitions and exchange rates served from /api/currencies
+CURRENCY_EXCHANGE_API_KEY=your_currencyapi_com_key
+
 # Firebase Admin SDK – Base64-encoded service-account key JSON
 # (leave unset in local dev; see "Firebase Credentials" section below)
 FIREBASE_CREDENTIALS_JSON=your_base64_encoded_firebase_json
