@@ -6,6 +6,7 @@ import de.tabmates.server.groups.api.dto.AddNewParticipantToGroupDto
 import de.tabmates.server.groups.api.dto.AddParticipantToGroupDto
 import de.tabmates.server.groups.api.dto.CreateGroupRequestDto
 import de.tabmates.server.groups.api.dto.GroupDto
+import de.tabmates.server.groups.api.dto.JoinGroupWithInviteTokenDto
 import de.tabmates.server.groups.api.dto.TabEntryDto
 import de.tabmates.server.groups.api.dto.UpdateGroupRequestDto
 import de.tabmates.server.groups.api.mappers.toGroupDto
@@ -135,6 +136,28 @@ class GroupController(
             groupId = groupId,
             userId = requestedUserId,
         )
+    }
+
+    @PostMapping("/{groupId}/invite/rotate")
+    fun rotateGroupInviteToken(
+        @PathVariable("groupId") groupId: GroupId,
+    ): GroupDto {
+        return groupService
+            .rotateGroupInviteToken(
+                groupId = groupId,
+                requestedUserId = requestedUserId,
+            ).toGroupDto()
+    }
+
+    @PostMapping("/join")
+    fun joinGroup(
+        @Valid @RequestBody body: JoinGroupWithInviteTokenDto,
+    ): GroupDto {
+        return groupService
+            .joinGroupWithInviteToken(
+                token = body.token,
+                requestedUserId = requestedUserId,
+            ).toGroupDto()
     }
 
     companion object {

@@ -4,6 +4,7 @@ import de.tabmates.server.common.domain.events.user.UserEvent
 import de.tabmates.server.common.domain.exception.InvalidTokenException
 import de.tabmates.server.common.domain.type.UserId
 import de.tabmates.server.common.infra.messagequeue.EventPublisher
+import de.tabmates.server.common.infra.security.TokenGenerator
 import de.tabmates.server.user.domain.exception.InvalidCredentialsException
 import de.tabmates.server.user.domain.exception.SamePasswordException
 import de.tabmates.server.user.domain.exception.UserNotFoundException
@@ -12,7 +13,6 @@ import de.tabmates.server.user.infra.database.repositories.PasswordResetTokenRep
 import de.tabmates.server.user.infra.database.repositories.RefreshTokenRepository
 import de.tabmates.server.user.infra.database.repositories.RegisteredUserRepository
 import de.tabmates.server.user.infra.security.PasswordEncoder
-import de.tabmates.server.user.infra.security.TokenGenerator
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.scheduling.annotation.Scheduled

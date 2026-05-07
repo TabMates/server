@@ -11,6 +11,7 @@ data class Group(
     val defaultCurrency: Currency,
     val participants: Set<GroupParticipant>,
     val creator: GroupParticipant,
+    val inviteToken: String,
     val lastActivityAt: Instant,
     val createdAt: Instant,
 )

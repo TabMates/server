@@ -60,6 +60,8 @@ class GroupEntity(
         ],
     )
     var participants: Set<GroupParticipantEntity> = emptySet(),
+    @Column(name = "invite_token", nullable = false, length = 43, unique = true)
+    var inviteToken: String,
     @CreationTimestamp
     var createdAt: Instant = Instant.now(),
 )

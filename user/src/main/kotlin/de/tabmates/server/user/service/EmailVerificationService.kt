@@ -3,6 +3,7 @@ package de.tabmates.server.user.service
 import de.tabmates.server.common.domain.events.user.UserEvent
 import de.tabmates.server.common.domain.exception.InvalidTokenException
 import de.tabmates.server.common.infra.messagequeue.EventPublisher
+import de.tabmates.server.common.infra.security.TokenGenerator
 import de.tabmates.server.user.domain.exception.EmailVerificationTokenAlreadyUsedException
 import de.tabmates.server.user.domain.exception.EmailVerificationTokenExpiredException
 import de.tabmates.server.user.domain.exception.UserNotFoundException
@@ -12,7 +13,6 @@ import de.tabmates.server.user.infra.database.entities.RegisteredUserEntity
 import de.tabmates.server.user.infra.database.mappers.toEmailVerificationToken
 import de.tabmates.server.user.infra.database.repositories.EmailVerificationTokenRepository
 import de.tabmates.server.user.infra.database.repositories.RegisteredUserRepository
-import de.tabmates.server.user.infra.security.TokenGenerator
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service

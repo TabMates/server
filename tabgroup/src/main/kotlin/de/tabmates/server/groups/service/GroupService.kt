@@ -3,6 +3,7 @@ package de.tabmates.server.groups.service
 import de.tabmates.server.common.domain.exception.ForbiddenException
 import de.tabmates.server.common.domain.type.GroupId
 import de.tabmates.server.common.domain.type.UserId
+import de.tabmates.server.common.infra.security.TokenGenerator
 import de.tabmates.server.groups.api.dto.TabEntryDto
 import de.tabmates.server.groups.api.mappers.toTabEntryDto
 import de.tabmates.server.groups.domain.event.GroupCreatedEvent
@@ -12,6 +13,7 @@ import de.tabmates.server.groups.domain.event.GroupParticipantJoinedEvent
 import de.tabmates.server.groups.domain.event.GroupParticipantLeftEvent
 import de.tabmates.server.groups.domain.exception.GroupNotFoundException
 import de.tabmates.server.groups.domain.exception.GroupParticipantNotFoundException
+import de.tabmates.server.groups.domain.exception.InvalidInviteTokenException
 import de.tabmates.server.groups.domain.model.Group
 import de.tabmates.server.groups.domain.model.TabEntry
 import de.tabmates.server.groups.infra.database.entities.GroupEntity
@@ -83,6 +85,7 @@ class GroupService(
                     defaultCurrency = Currency.getInstance(defaultCurrencyCode),
                     creator = creator,
                     participants = setOf(creator) + otherParticipants,
+                    inviteToken = TokenGenerator.generateSecureToken(),
                 ),
             ).toGroup(lastTabEntry = null)
             .also { entity ->
@@ -210,6 +213,43 @@ class GroupService(
                 userId = userId,
             ),
         )
+    }
+
+    @Transactional
+    fun rotateGroupInviteToken(
+        groupId: GroupId,
+        requestedUserId: UserId,
+    ): Group {
+        val group =
+            groupRepository.findByIdOrNull(groupId)
+                ?: throw GroupNotFoundException()
+
+        val isUserParticipant = group.participants.any { it.userId == requestedUserId }
+        if (!isUserParticipant) {
+            throw ForbiddenException()
+        }
+
+        group.inviteToken = TokenGenerator.generateSecureToken()
+        return groupRepository
+            .save(group)
+            .toGroup(lastTabEntryForGroup(groupId))
+    }
+
+    @Transactional
+    fun joinGroupWithInviteToken(
+        token: String,
+        requestedUserId: UserId,
+    ): Group {
+        val group =
+            groupRepository.findByInviteToken(token)
+                ?: throw InvalidInviteTokenException()
+
+        val alreadyParticipant = group.participants.any { it.userId == requestedUserId }
+        if (alreadyParticipant) {
+            return group.toGroup(lastTabEntryForGroup(group.id!!))
+        }
+
+        return addParticipantsToGroupInternal(group, group.id!!, setOf(requestedUserId))
     }
 
     @Cacheable(

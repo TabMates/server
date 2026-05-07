@@ -40,4 +40,15 @@ interface GroupRepository : JpaRepository<GroupEntity, GroupId> {
     """,
     )
     fun findAllByUserId(userId: UserId): List<GroupEntity>
+
+    @Query(
+        """
+        SELECT g
+        FROM GroupEntity g
+        LEFT JOIN FETCH g.participants
+        LEFT JOIN FETCH g.creator
+        WHERE g.inviteToken = :inviteToken
+    """,
+    )
+    fun findByInviteToken(inviteToken: String): GroupEntity?
 }
