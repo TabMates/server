@@ -1,4 +1,4 @@
-package de.tabmates.server.user.infra.security
+package de.tabmates.server.common.infra.security
 
 import java.security.MessageDigest
 import java.security.SecureRandom

@@ -84,6 +84,7 @@ fun Group.toGroupDto(): GroupDto {
         defaultCurrencyCode = defaultCurrency.currencyCode,
         participants = participants.map { it.toGroupParticipantDto() }.toSet(),
         creator = creator.toGroupParticipantDto(),
+        inviteToken = inviteToken,
         lastActivityAt = lastActivityAt,
         createdAt = createdAt,
     )

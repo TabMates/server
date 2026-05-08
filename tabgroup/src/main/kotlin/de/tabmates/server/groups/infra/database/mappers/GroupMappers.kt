@@ -32,6 +32,7 @@ fun GroupEntity.toGroup(lastTabEntry: TabEntry? = null): Group {
                     it.toGroupParticipant()
                 }.toSet(),
         creator = this.creator.toGroupParticipant(),
+        inviteToken = this.inviteToken,
         lastActivityAt = lastTabEntry?.createdAt ?: createdAt,
         createdAt = this.createdAt,
     )
