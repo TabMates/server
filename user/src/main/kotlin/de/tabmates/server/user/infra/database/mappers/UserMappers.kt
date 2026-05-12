@@ -12,6 +12,7 @@ fun RegisteredUserEntity.toUser(): User {
         email = email,
         hasVerifiedEmail = hasVerifiedEmail,
         userType = UserType.REGISTERED,
+        lastSignedInAt = lastSignedInAt,
     )
 }
 
@@ -22,5 +23,6 @@ fun AnonymousUserEntity.toUser(): User {
         email = null,
         hasVerifiedEmail = false,
         userType = UserType.ANONYMOUS,
+        lastSignedInAt = lastSignedInAt,
     )
 }

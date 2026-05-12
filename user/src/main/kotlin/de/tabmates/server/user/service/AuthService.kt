@@ -137,6 +137,7 @@ class AuthService(
             val refreshToken = jwtService.generateRefreshToken(userId, registeredUserRefreshTokenValidity)
 
             storeRefreshToken(userId, refreshToken, registeredUserRefreshTokenValidity)
+            registeredUserRepository.touchLastSignedInAt(userId, Instant.now())
 
             AuthenticatedUser(
                 user = user.toUser(),
@@ -174,6 +175,10 @@ class AuthService(
         val newRefreshToken = jwtService.generateRefreshToken(userId, refreshTokenValidity)
 
         storeRefreshToken(userId, newRefreshToken, refreshTokenValidity)
+        when (user.userType) {
+            UserType.REGISTERED -> registeredUserRepository.touchLastSignedInAt(userId, Instant.now())
+            UserType.ANONYMOUS -> anonymousUserRepository.touchLastSignedInAt(userId, Instant.now())
+        }
 
         return AuthenticatedUser(
             user = user,
