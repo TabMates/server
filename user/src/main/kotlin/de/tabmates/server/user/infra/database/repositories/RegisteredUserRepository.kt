@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
+import java.time.Instant
 
 interface RegisteredUserRepository : JpaRepository<RegisteredUserEntity, UserId> {
     fun findByEmail(email: String): RegisteredUserEntity?
@@ -26,4 +27,11 @@ interface RegisteredUserRepository : JpaRepository<RegisteredUserEntity, UserId>
         @Param("username") username: String,
         @Param("hashedPassword") hashedPassword: String,
     )
+
+    @Modifying
+    @Query("UPDATE RegisteredUserEntity u SET u.lastSignedInAt = :timestamp WHERE u.id = :userId")
+    fun touchLastSignedInAt(
+        @Param("userId") userId: UserId,
+        @Param("timestamp") timestamp: Instant,
+    ): Int
 }
