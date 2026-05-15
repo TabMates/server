@@ -111,6 +111,7 @@ class AuthService(
         )
     }
 
+    @Transactional
     fun login(
         email: String,
         password: String,

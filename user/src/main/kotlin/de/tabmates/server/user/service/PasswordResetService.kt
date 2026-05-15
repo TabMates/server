@@ -125,6 +125,7 @@ class PasswordResetService(
     }
 
     @Scheduled(cron = "0 0 3 * * *") // Every day at 3 AM
+    @Transactional
     fun cleanupExpiredTokens() {
         passwordResetTokenRepository.deleteByExpiresAtLessThan(Instant.now())
     }
