@@ -6,6 +6,7 @@ import de.tabmates.server.groups.api.dto.AddNewParticipantToGroupDto
 import de.tabmates.server.groups.api.dto.AddParticipantToGroupDto
 import de.tabmates.server.groups.api.dto.CreateGroupRequestDto
 import de.tabmates.server.groups.api.dto.GroupDto
+import de.tabmates.server.groups.api.dto.GroupInvitePreviewDto
 import de.tabmates.server.groups.api.dto.JoinGroupWithInviteTokenDto
 import de.tabmates.server.groups.api.dto.TabEntryDto
 import de.tabmates.server.groups.api.dto.UpdateGroupRequestDto
@@ -158,6 +159,13 @@ class GroupController(
                 token = body.token,
                 requestedUserId = requestedUserId,
             ).toGroupDto()
+    }
+
+    @GetMapping("/invite/preview/{token}")
+    fun getGroupInvitePreview(
+        @PathVariable("token") token: String,
+    ): GroupInvitePreviewDto {
+        return groupService.getGroupInvitePreview(token)
     }
 
     companion object {

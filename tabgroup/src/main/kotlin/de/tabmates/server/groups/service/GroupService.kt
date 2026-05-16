@@ -4,7 +4,9 @@ import de.tabmates.server.common.domain.exception.ForbiddenException
 import de.tabmates.server.common.domain.type.GroupId
 import de.tabmates.server.common.domain.type.UserId
 import de.tabmates.server.common.infra.security.TokenGenerator
+import de.tabmates.server.groups.api.dto.GroupInvitePreviewDto
 import de.tabmates.server.groups.api.dto.TabEntryDto
+import de.tabmates.server.groups.api.mappers.toGroupParticipantDto
 import de.tabmates.server.groups.api.mappers.toTabEntryDto
 import de.tabmates.server.groups.domain.event.GroupCreatedEvent
 import de.tabmates.server.groups.domain.event.GroupDeletedEvent
@@ -16,6 +18,7 @@ import de.tabmates.server.groups.domain.exception.GroupParticipantNotFoundExcept
 import de.tabmates.server.groups.domain.exception.InvalidInviteTokenException
 import de.tabmates.server.groups.domain.model.Group
 import de.tabmates.server.groups.domain.model.TabEntry
+import de.tabmates.server.groups.domain.model.UserType
 import de.tabmates.server.groups.infra.database.entities.GroupEntity
 import de.tabmates.server.groups.infra.database.entities.GroupParticipantEntity
 import de.tabmates.server.groups.infra.database.entities.UserTypeDatabase
@@ -250,6 +253,26 @@ class GroupService(
         }
 
         return addParticipantsToGroupInternal(group, group.id!!, setOf(requestedUserId))
+    }
+
+    @Transactional(readOnly = true)
+    fun getGroupInvitePreview(token: String): GroupInvitePreviewDto {
+        val group =
+            groupRepository.findByInviteToken(token)
+                ?: throw InvalidInviteTokenException()
+
+        val domainGroup = group.toGroup()
+        val placeholders =
+            domainGroup.participants
+                .filter { it.userType == UserType.PLACEHOLDER }
+                .map { it.toGroupParticipantDto() }
+
+        return GroupInvitePreviewDto(
+            groupName = domainGroup.title,
+            creatorUsername = domainGroup.creator.username,
+            memberCount = domainGroup.participants.size,
+            claimablePlaceholders = placeholders,
+        )
     }
 
     @Cacheable(
