@@ -158,6 +158,7 @@ class GroupController(
             .joinGroupWithInviteToken(
                 token = body.token,
                 requestedUserId = requestedUserId,
+                claimPlaceholderUserId = body.claimPlaceholderUserId,
             ).toGroupDto()
     }
 

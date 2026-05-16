@@ -13,4 +13,6 @@ dependencies {
     implementation(libs.spring.boot.starter.websocket)
 
     runtimeOnly(libs.postgresql)
+
+    testImplementation(libs.mockk.test)
 }
