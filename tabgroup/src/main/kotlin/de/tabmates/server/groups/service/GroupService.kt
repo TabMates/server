@@ -13,6 +13,7 @@ import de.tabmates.server.groups.domain.event.GroupDeletedEvent
 import de.tabmates.server.groups.domain.event.GroupMetadataChangedEvent
 import de.tabmates.server.groups.domain.event.GroupParticipantJoinedEvent
 import de.tabmates.server.groups.domain.event.GroupParticipantLeftEvent
+import de.tabmates.server.groups.domain.event.PlaceholderClaimedEvent
 import de.tabmates.server.groups.domain.exception.GroupNotFoundException
 import de.tabmates.server.groups.domain.exception.GroupParticipantNotFoundException
 import de.tabmates.server.groups.domain.exception.InvalidInviteTokenException
@@ -42,6 +43,7 @@ class GroupService(
     private val groupRepository: GroupRepository,
     private val groupParticipantRepository: GroupParticipantRepository,
     private val tabEntryRepository: TabEntryRepository,
+    private val placeholderClaimService: PlaceholderClaimService,
     private val applicationEventPublisher: ApplicationEventPublisher,
 ) {
     fun getGroupById(
@@ -242,6 +244,7 @@ class GroupService(
     fun joinGroupWithInviteToken(
         token: String,
         requestedUserId: UserId,
+        claimPlaceholderUserId: UserId? = null,
     ): Group {
         val group =
             groupRepository.findByInviteToken(token)
@@ -252,7 +255,27 @@ class GroupService(
             return group.toGroup(lastTabEntryForGroup(group.id!!))
         }
 
-        return addParticipantsToGroupInternal(group, group.id!!, setOf(requestedUserId))
+        if (claimPlaceholderUserId != null) {
+            placeholderClaimService.reassignAndDeletePlaceholder(
+                group = group,
+                placeholderUserId = claimPlaceholderUserId,
+                claimerUserId = requestedUserId,
+            )
+        }
+
+        val updatedGroup = addParticipantsToGroupInternal(group, group.id!!, setOf(requestedUserId))
+
+        if (claimPlaceholderUserId != null) {
+            applicationEventPublisher.publishEvent(
+                PlaceholderClaimedEvent(
+                    groupId = group.id!!,
+                    claimerUserId = requestedUserId,
+                    placeholderUserId = claimPlaceholderUserId,
+                ),
+            )
+        }
+
+        return updatedGroup
     }
 
     @Transactional(readOnly = true)

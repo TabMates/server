@@ -3,11 +3,11 @@ package de.tabmates.server.groups.infra.database.repositories
 import de.tabmates.server.common.domain.type.GroupId
 import de.tabmates.server.common.domain.type.TabEntryId
 import de.tabmates.server.common.domain.type.UserId
-import de.tabmates.server.groups.infra.database.entities.GroupEntity
 import de.tabmates.server.groups.infra.database.entities.TabEntryEntity
 import org.springframework.data.domain.Pageable
 import org.springframework.data.domain.Slice
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import java.time.Instant
 
@@ -43,4 +43,29 @@ interface TabEntryRepository : JpaRepository<TabEntryEntity, TabEntryId> {
     """,
     )
     fun findLatestTabEntryByGroupIds(groupIds: Set<GroupId>): List<TabEntryEntity>
+
+    @Modifying
+    @Query(
+        """
+        UPDATE TabEntryEntity te
+        SET te.creatorId = CASE WHEN te.creatorId = :oldUserId THEN :newUserId ELSE te.creatorId END,
+            te.paidByUserId = CASE WHEN te.paidByUserId = :oldUserId THEN :newUserId ELSE te.paidByUserId END,
+            te.receivedByUserId = CASE WHEN te.receivedByUserId = :oldUserId THEN :newUserId ELSE te.receivedByUserId END,
+            te.lastModifiedByUserId = CASE WHEN te.lastModifiedByUserId = :oldUserId THEN :newUserId ELSE te.lastModifiedByUserId END,
+            te.deletedByUserId = CASE WHEN te.deletedByUserId = :oldUserId THEN :newUserId ELSE te.deletedByUserId END,
+            te.lastModifiedAt = CURRENT_TIMESTAMP,
+            te.version = te.version + 1
+        WHERE te.groupId = :groupId
+          AND (te.creatorId = :oldUserId
+           OR te.paidByUserId = :oldUserId
+           OR te.receivedByUserId = :oldUserId
+           OR te.lastModifiedByUserId = :oldUserId
+           OR te.deletedByUserId = :oldUserId)
+    """,
+    )
+    fun reassignAllUserReferences(
+        groupId: GroupId,
+        oldUserId: UserId,
+        newUserId: UserId,
+    ): Int
 }

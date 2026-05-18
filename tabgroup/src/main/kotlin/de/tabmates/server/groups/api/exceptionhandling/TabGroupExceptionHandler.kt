@@ -4,6 +4,8 @@ import de.tabmates.server.groups.domain.exception.GroupNotFoundException
 import de.tabmates.server.groups.domain.exception.GroupParticipantNotFoundException
 import de.tabmates.server.groups.domain.exception.InvalidInviteTokenException
 import de.tabmates.server.groups.domain.exception.InvalidTabEntryException
+import de.tabmates.server.groups.domain.exception.ParticipantIsNotPlaceholderException
+import de.tabmates.server.groups.domain.exception.PlaceholderNotFoundException
 import de.tabmates.server.groups.domain.exception.TabEntryNotFoundException
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.ExceptionHandler
@@ -17,6 +19,7 @@ class TabGroupExceptionHandler {
         GroupParticipantNotFoundException::class,
         TabEntryNotFoundException::class,
         InvalidInviteTokenException::class,
+        PlaceholderNotFoundException::class,
     )
     @ResponseStatus(HttpStatus.NOT_FOUND)
     fun onNotFound(e: Exception) =
@@ -30,6 +33,14 @@ class TabGroupExceptionHandler {
     fun onInvalidTabEntry(e: InvalidTabEntryException) =
         mapOf(
             "code" to "INVALID_TAB_ENTRY",
+            "message" to e.message,
+        )
+
+    @ExceptionHandler(ParticipantIsNotPlaceholderException::class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    fun onParticipantIsNotPlaceholder(e: ParticipantIsNotPlaceholderException) =
+        mapOf(
+            "code" to "PARTICIPANT_NOT_PLACEHOLDER",
             "message" to e.message,
         )
 }

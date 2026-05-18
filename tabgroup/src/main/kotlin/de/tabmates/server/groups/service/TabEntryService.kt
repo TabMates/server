@@ -33,6 +33,8 @@ import de.tabmates.server.groups.infra.database.repositories.GroupParticipantRep
 import de.tabmates.server.groups.infra.database.repositories.GroupRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntryHistoryRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntryRepository
+import de.tabmates.server.groups.infra.snapshot.SplitsSnapshotCodec
+import de.tabmates.server.groups.infra.snapshot.toSplitsSnapshotJson
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
@@ -370,7 +372,7 @@ class TabEntryService(
                         ?: throw GroupParticipantNotFoundException(receivedByUserId)
                 }
 
-            val splitSnapshots = parseSplitsSnapshot(historyEntity.splitsSnapshot)
+            val splitSnapshots = SplitsSnapshotCodec.parse(historyEntity.splitsSnapshot)
             val splits =
                 splitSnapshots.map { snapshot ->
                     val participant =
@@ -615,47 +617,4 @@ class TabEntryService(
 
         tabEntryHistoryRepository.save(historyEntity)
     }
-
-    private fun parseSplitsSnapshot(json: String): List<SplitSnapshotData> {
-        if (json.isBlank() || json == "[]") return emptyList()
-
-        val objectMapper =
-            tools.jackson.databind.json.JsonMapper
-                .builder()
-                .addModule(
-                    tools.jackson.module.kotlin
-                        .kotlinModule(),
-                ).build()
-        return objectMapper.readValue(
-            json,
-            objectMapper.typeFactory.constructCollectionType(List::class.java, SplitSnapshotData::class.java),
-        )
-    }
-
-    private fun List<TabEntrySplitEntity>.toSplitsSnapshotJson(): String {
-        val snapshots =
-            this.map { split ->
-                mapOf(
-                    "participantId" to split.participantId.toString(),
-                    "splitType" to split.splitType.name,
-                    "value" to split.value,
-                    "resolvedAmount" to split.resolvedAmount,
-                )
-            }
-        val objectMapper =
-            tools.jackson.databind.json.JsonMapper
-                .builder()
-                .addModule(
-                    tools.jackson.module.kotlin
-                        .kotlinModule(),
-                ).build()
-        return objectMapper.writeValueAsString(snapshots)
-    }
 }
-
-private data class SplitSnapshotData(
-    val participantId: String,
-    val splitType: String,
-    val value: BigDecimal,
-    val resolvedAmount: BigDecimal,
-)
