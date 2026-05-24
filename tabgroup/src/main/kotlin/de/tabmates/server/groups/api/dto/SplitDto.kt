@@ -1,7 +1,27 @@
 package de.tabmates.server.groups.api.dto
 
+import com.fasterxml.jackson.annotation.JsonSubTypes
+import com.fasterxml.jackson.annotation.JsonTypeInfo
 import java.math.BigDecimal
 
+/**
+ * JSON-discriminated polymorphic type. The `type` property selects the variant on the wire,
+ * e.g. `{"type":"EXACT_AMOUNT","amount":12.50}` or `{"type":"EQUAL"}`.
+ *
+ * Required so Jackson can deserialize `SplitDto` inside [NewTabEntrySplitDto.split] for the
+ * WebSocket `NEW_TAB_ENTRY` payload; without it the abstract sealed type can't be instantiated.
+ */
+@JsonTypeInfo(
+    use = JsonTypeInfo.Id.NAME,
+    include = JsonTypeInfo.As.PROPERTY,
+    property = "type",
+)
+@JsonSubTypes(
+    JsonSubTypes.Type(value = SplitDto.Equal::class, name = "EQUAL"),
+    JsonSubTypes.Type(value = SplitDto.ExactAmount::class, name = "EXACT_AMOUNT"),
+    JsonSubTypes.Type(value = SplitDto.Percentage::class, name = "PERCENTAGE"),
+    JsonSubTypes.Type(value = SplitDto.Shares::class, name = "SHARES"),
+)
 sealed class SplitDto {
     /**
      * Split equally among all participants.
