@@ -30,6 +30,6 @@ class AnonymousUserEntity(
     var createdAt: Instant = Instant.now(),
     @UpdateTimestamp
     var updatedAt: Instant = Instant.now(),
-    @Column(name = "last_signed_in_at", nullable = false, insertable = false, updatable = true)
+    @Column(name = "last_signed_in_at", nullable = false)
     var lastSignedInAt: Instant = Instant.now(),
 )
