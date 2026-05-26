@@ -9,6 +9,8 @@ import org.springframework.data.domain.Slice
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
+import org.springframework.data.repository.query.Param
+import java.math.BigDecimal
 import java.time.Instant
 
 interface TabEntryRepository : JpaRepository<TabEntryEntity, TabEntryId> {
@@ -43,6 +45,36 @@ interface TabEntryRepository : JpaRepository<TabEntryEntity, TabEntryId> {
     """,
     )
     fun findLatestTabEntryByGroupIds(groupIds: Set<GroupId>): List<TabEntryEntity>
+
+    @Modifying
+    @Query(
+        value = """
+            INSERT INTO group_service.tab_entries
+                (id, title, description, amount, currency, entry_type,
+                 group_id, creator_id, paid_by_user_id, received_by_user_id,
+                 created_at, last_modified_at, last_modified_by_user_id,
+                 version, deleted_at, deleted_by_user_id)
+            VALUES
+                (:id, :title, :description, :amount, :currency, :entryType,
+                 :groupId, :creatorId, :paidByUserId, :receivedByUserId,
+                 CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, :lastModifiedByUserId,
+                 1, NULL, NULL)
+        """,
+        nativeQuery = true,
+    )
+    fun insertWithId(
+        @Param("id") id: TabEntryId,
+        @Param("title") title: String,
+        @Param("description") description: String,
+        @Param("amount") amount: BigDecimal,
+        @Param("currency") currency: String,
+        @Param("entryType") entryType: String,
+        @Param("groupId") groupId: GroupId,
+        @Param("creatorId") creatorId: UserId,
+        @Param("paidByUserId") paidByUserId: UserId,
+        @Param("receivedByUserId") receivedByUserId: UserId?,
+        @Param("lastModifiedByUserId") lastModifiedByUserId: UserId,
+    )
 
     @Modifying
     @Query(

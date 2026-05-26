@@ -33,6 +33,7 @@ import de.tabmates.server.groups.infra.database.repositories.GroupParticipantRep
 import de.tabmates.server.groups.infra.database.repositories.GroupRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntryHistoryRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntryRepository
+import de.tabmates.server.groups.infra.database.repositories.TabEntrySplitRepository
 import de.tabmates.server.groups.infra.snapshot.SplitsSnapshotCodec
 import de.tabmates.server.groups.infra.snapshot.toSplitsSnapshotJson
 import org.springframework.context.ApplicationEventPublisher
@@ -52,6 +53,7 @@ class TabEntryService(
     private val tabEntryHistoryRepository: TabEntryHistoryRepository,
     private val applicationEventPublisher: ApplicationEventPublisher,
     private val eventPublisher: EventPublisher,
+    private val tabEntrySplitRepository: TabEntrySplitRepository,
 ) {
     @Transactional
     fun addExpense(
@@ -121,9 +123,8 @@ class TabEntryService(
         val creator =
             groupParticipantRepository.findByIdOrNull(creatorId)
                 ?: throw GroupParticipantNotFoundException(creatorId)
-        val paidByUser =
-            groupParticipantRepository.findByIdOrNull(paidByUserId)
-                ?: throw GroupParticipantNotFoundException(paidByUserId)
+        groupParticipantRepository.findByIdOrNull(paidByUserId)
+            ?: throw GroupParticipantNotFoundException(paidByUserId)
 
         if (paidByUserId == receivedByUserId) {
             throw InvalidTabEntryException("SETTLEMENT paidByUserId and receivedByUserId must be different")
@@ -137,32 +138,25 @@ class TabEntryService(
         }
 
         val newTabEntryId = tabEntryId ?: UUID.randomUUID()
-        val receivedByUser =
-            groupParticipantRepository.findByIdOrNull(receivedByUserId)
-                ?: throw GroupParticipantNotFoundException(receivedByUserId)
+        groupParticipantRepository.findByIdOrNull(receivedByUserId)
+            ?: throw GroupParticipantNotFoundException(receivedByUserId)
 
-        val tabEntry =
-            TabEntryEntity(
-                id = newTabEntryId,
-                title = title,
-                description = description,
-                amount = amount,
-                currency = currency,
-                entryType = EntryType.SETTLEMENT.toEntryTypeDatabase(),
-                groupId = groupId,
-                group = group,
-                creatorId = creatorId,
-                creator = creator,
-                paidByUserId = paidByUserId,
-                paidBy = paidByUser,
-                receivedByUserId = receivedByUserId,
-                receivedBy = receivedByUser,
-                splits = mutableListOf(),
-                lastModifiedByUserId = creatorId,
-                lastModifiedBy = creator,
-            )
-
-        val savedTabEntry = tabEntryRepository.save(tabEntry)
+        tabEntryRepository.insertWithId(
+            id = newTabEntryId,
+            title = title,
+            description = description,
+            amount = amount,
+            currency = currency.currencyCode,
+            entryType = EntryType.SETTLEMENT.toEntryTypeDatabase().name,
+            groupId = groupId,
+            creatorId = creatorId,
+            paidByUserId = paidByUserId,
+            receivedByUserId = receivedByUserId,
+            lastModifiedByUserId = creatorId,
+        )
+        val savedTabEntry =
+            tabEntryRepository.findByIdOrNull(newTabEntryId)
+                ?: throw TabEntryNotFoundException()
         saveHistory(savedTabEntry, ChangeType.CREATED, creatorId)
         eventPublisher.publish(
             event =
@@ -433,51 +427,42 @@ class TabEntryService(
         val creator =
             groupParticipantRepository.findByIdOrNull(creatorId)
                 ?: throw GroupParticipantNotFoundException(creatorId)
-        val paidByUser =
-            groupParticipantRepository.findByIdOrNull(paidByUserId)
-                ?: throw GroupParticipantNotFoundException(paidByUserId)
+        groupParticipantRepository.findByIdOrNull(paidByUserId)
+            ?: throw GroupParticipantNotFoundException(paidByUserId)
+
+        splits.forEach { split ->
+            groupParticipantRepository.findByIdOrNull(split.participantId)
+                ?: throw GroupParticipantNotFoundException(split.participantId)
+        }
 
         val newTabEntryId = tabEntryId ?: UUID.randomUUID()
 
-        val tabEntrySplitEntities =
-            splits
-                .map { split ->
-                    val participant =
-                        groupParticipantRepository.findByIdOrNull(split.participantId)
-                            ?: throw GroupParticipantNotFoundException(split.participantId)
-
-                    TabEntrySplitEntity(
-                        tabEntryId = newTabEntryId,
-                        participantId = split.participantId,
-                        participant = participant,
-                        splitType = split.split.toSplitType(),
-                        value = split.split.toValue(),
-                        resolvedAmount = split.resolvedAmount,
-                    )
-                }.toMutableList()
-
-        val tabEntry =
-            TabEntryEntity(
-                id = newTabEntryId,
-                title = title,
-                description = description,
-                amount = amount,
-                currency = currency,
-                entryType = entryType.toEntryTypeDatabase(),
-                groupId = groupId,
-                group = group,
-                creatorId = creatorId,
-                creator = creator,
-                paidByUserId = paidByUserId,
-                paidBy = paidByUser,
-                receivedByUserId = null,
-                receivedBy = null,
-                splits = tabEntrySplitEntities,
-                lastModifiedByUserId = creatorId,
-                lastModifiedBy = creator,
+        tabEntryRepository.insertWithId(
+            id = newTabEntryId,
+            title = title,
+            description = description,
+            amount = amount,
+            currency = currency.currencyCode,
+            entryType = entryType.toEntryTypeDatabase().name,
+            groupId = groupId,
+            creatorId = creatorId,
+            paidByUserId = paidByUserId,
+            receivedByUserId = null,
+            lastModifiedByUserId = creatorId,
+        )
+        splits.forEach { split ->
+            tabEntrySplitRepository.insertWithId(
+                id = UUID.randomUUID(),
+                tabEntryId = newTabEntryId,
+                participantId = split.participantId,
+                splitType = split.split.toSplitType().name,
+                value = split.split.toValue(),
+                resolvedAmount = split.resolvedAmount,
             )
-
-        val savedTabEntry = tabEntryRepository.save(tabEntry)
+        }
+        val savedTabEntry =
+            tabEntryRepository.findByIdOrNull(newTabEntryId)
+                ?: throw TabEntryNotFoundException()
         saveHistory(savedTabEntry, ChangeType.CREATED, creatorId)
         eventPublisher.publish(
             event =
