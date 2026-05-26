@@ -18,7 +18,6 @@ import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
 import jakarta.persistence.Index
 import jakarta.persistence.JoinColumn
-import jakarta.persistence.Lob
 import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
 import java.math.BigDecimal
@@ -99,7 +98,6 @@ class TabEntryHistoryEntity(
     var changedBy: GroupParticipantEntity? = null,
     @Column(nullable = false)
     var title: String,
-    @Lob
     @Column(nullable = false, length = 256)
     var description: String,
     @Column(nullable = false, precision = 19, scale = 4)
@@ -140,7 +138,6 @@ class TabEntryHistoryEntity(
      * 2. Simplifies storage and retrieval of historical state
      * 3. Avoids complex join queries for history display
      */
-    @Lob
     @Column(name = "splits_snapshot", nullable = false, length = 4096)
     var splitsSnapshot: String,
 )
