@@ -52,6 +52,10 @@ import java.util.Currency
             columnList = "group_id,created_at DESC",
         ),
         Index(
+            name = "idx_tab_entry_group_id_entry_date",
+            columnList = "group_id,entry_date DESC,created_at DESC",
+        ),
+        Index(
             name = "idx_tab_entry_group_id_deleted_at",
             columnList = "group_id,deleted_at",
         ),

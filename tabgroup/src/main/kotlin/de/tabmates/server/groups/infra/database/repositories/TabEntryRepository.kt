@@ -20,13 +20,15 @@ interface TabEntryRepository : JpaRepository<TabEntryEntity, TabEntryId> {
         SELECT te
         FROM TabEntryEntity te
         WHERE te.groupId = :groupId
-        AND te.createdAt < :before
-        ORDER BY te.createdAt DESC
+        AND (te.entryDate < :beforeDate
+             OR (te.entryDate = :beforeDate AND te.createdAt < :beforeCreatedAt))
+        ORDER BY te.entryDate DESC, te.createdAt DESC
     """,
     )
-    fun findByTabEntryIdBefore(
+    fun findByGroupIdBeforeEntryDate(
         groupId: GroupId,
-        before: Instant,
+        beforeDate: LocalDate,
+        beforeCreatedAt: Instant,
         pageable: Pageable,
     ): Slice<TabEntryEntity>
 
