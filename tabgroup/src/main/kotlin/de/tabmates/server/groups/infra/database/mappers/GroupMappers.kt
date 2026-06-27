@@ -74,6 +74,7 @@ fun TabEntryEntity.toTabEntry(): TabEntry {
                 amount = amount,
                 currency = currency,
                 splits = splits.map { it.toTabEntrySplit() },
+                entryDate = entryDate,
                 createdAt = createdAt,
                 lastModifiedAt = lastModifiedAt,
                 lastModifiedBy = lastModifiedBy,
@@ -94,6 +95,7 @@ fun TabEntryEntity.toTabEntry(): TabEntry {
                 amount = amount,
                 currency = currency,
                 splits = splits.map { it.toTabEntrySplit() },
+                entryDate = entryDate,
                 createdAt = createdAt,
                 lastModifiedAt = lastModifiedAt,
                 lastModifiedBy = lastModifiedBy,
@@ -116,6 +118,7 @@ fun TabEntryEntity.toTabEntry(): TabEntry {
                 receivedBy =
                     checkNotNull(receivedBy) { "SETTLEMENT entity $id is missing receivedBy" }
                         .toGroupParticipant(),
+                entryDate = entryDate,
                 createdAt = createdAt,
                 lastModifiedAt = lastModifiedAt,
                 lastModifiedBy = lastModifiedBy,
@@ -201,6 +204,7 @@ fun TabEntryHistoryEntity.toTabEntryHistory(
                     amount = amount,
                     currency = currency,
                     splits = splits,
+                    entryDate = entryDate,
                     createdAt = originalCreatedAt,
                     lastModifiedAt = changedAt,
                     lastModifiedBy = changedByParticipant,
@@ -221,6 +225,7 @@ fun TabEntryHistoryEntity.toTabEntryHistory(
                     amount = amount,
                     currency = currency,
                     splits = splits,
+                    entryDate = entryDate,
                     createdAt = originalCreatedAt,
                     lastModifiedAt = changedAt,
                     lastModifiedBy = changedByParticipant,
@@ -244,6 +249,7 @@ fun TabEntryHistoryEntity.toTabEntryHistory(
                         checkNotNull(receivedBy) {
                             "SETTLEMENT history entry $id is missing receivedBy"
                         },
+                    entryDate = entryDate,
                     createdAt = originalCreatedAt,
                     lastModifiedAt = changedAt,
                     lastModifiedBy = changedByParticipant,

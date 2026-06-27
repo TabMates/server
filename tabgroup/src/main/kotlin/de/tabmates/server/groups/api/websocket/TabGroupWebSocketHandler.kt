@@ -509,6 +509,7 @@ class TabGroupWebSocketHandler(
                         description = dto.description,
                         amount = dto.amount,
                         currency = dto.currency,
+                        entryDate = dto.entryDate,
                         splits = dto.splits.map { it.toTabEntry() },
                         tabEntryId = dto.id,
                     )
@@ -523,6 +524,7 @@ class TabGroupWebSocketHandler(
                         description = dto.description,
                         amount = dto.amount,
                         currency = dto.currency,
+                        entryDate = dto.entryDate,
                         splits = dto.splits.map { it.toTabEntry() },
                         tabEntryId = dto.id,
                     )
@@ -538,6 +540,7 @@ class TabGroupWebSocketHandler(
                         description = dto.description,
                         amount = dto.amount,
                         currency = dto.currency,
+                        entryDate = dto.entryDate,
                         tabEntryId = dto.id,
                     )
                 }
@@ -589,6 +592,7 @@ class TabGroupWebSocketHandler(
                         description = dto.description,
                         amount = dto.amount,
                         currency = dto.currency,
+                        entryDate = dto.entryDate,
                         splits = dto.splits.map { it.toTabEntry() },
                     )
                 }
@@ -602,6 +606,7 @@ class TabGroupWebSocketHandler(
                         description = dto.description,
                         amount = dto.amount,
                         currency = dto.currency,
+                        entryDate = dto.entryDate,
                         splits = dto.splits.map { it.toTabEntry() },
                     )
                 }
@@ -616,6 +621,7 @@ class TabGroupWebSocketHandler(
                         description = dto.description,
                         amount = dto.amount,
                         currency = dto.currency,
+                        entryDate = dto.entryDate,
                     )
                 }
             }

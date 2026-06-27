@@ -27,6 +27,7 @@ import org.hibernate.annotations.OnDeleteAction
 import org.hibernate.annotations.UpdateTimestamp
 import java.math.BigDecimal
 import java.time.Instant
+import java.time.LocalDate
 import java.util.Currency
 
 /**
@@ -75,6 +76,12 @@ class TabEntryEntity(
     @Column(name = "entry_type", nullable = false, length = 12)
     @Enumerated(EnumType.STRING)
     var entryType: EntryTypeDatabase,
+    /**
+     * The calendar date on which this entry actually happened (set by the client),
+     * as opposed to [createdAt] which is when the record was created on the server.
+     */
+    @Column(name = "entry_date", nullable = false)
+    var entryDate: LocalDate,
     @Column(
         name = "group_id",
         nullable = false,

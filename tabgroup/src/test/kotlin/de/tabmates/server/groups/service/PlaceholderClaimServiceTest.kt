@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import java.math.BigDecimal
 import java.time.Instant
+import java.time.LocalDate
 import java.util.Currency
 import java.util.UUID
 import kotlin.test.assertEquals
@@ -176,6 +177,7 @@ class PlaceholderClaimServiceTest {
             amount = BigDecimal("10.00"),
             currency = Currency.getInstance("EUR"),
             entryType = EntryTypeDatabase.EXPENSE,
+            entryDate = LocalDate.now(),
             paidByUserId = placeholderId,
             creatorId = placeholderId,
             originalCreatedAt = Instant.now(),

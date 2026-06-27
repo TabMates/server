@@ -6,6 +6,7 @@ import de.tabmates.server.common.domain.type.GroupId
 import de.tabmates.server.common.domain.type.TabEntryId
 import java.math.BigDecimal
 import java.time.Instant
+import java.time.LocalDate
 import java.util.Currency
 
 /**
@@ -32,6 +33,7 @@ sealed class TabEntryDto {
     abstract val description: String
     abstract val amount: BigDecimal
     abstract val currency: Currency
+    abstract val entryDate: LocalDate
     abstract val createdAt: Instant
     abstract val lastModifiedAt: Instant
     abstract val lastModifiedBy: GroupParticipantDto
@@ -51,6 +53,7 @@ sealed class TabEntryDto {
         override val amount: BigDecimal,
         override val currency: Currency,
         val splits: List<TabEntrySplitDto>,
+        override val entryDate: LocalDate,
         override val createdAt: Instant,
         override val lastModifiedAt: Instant,
         override val lastModifiedBy: GroupParticipantDto,
@@ -69,6 +72,7 @@ sealed class TabEntryDto {
         override val amount: BigDecimal,
         override val currency: Currency,
         val splits: List<TabEntrySplitDto>,
+        override val entryDate: LocalDate,
         override val createdAt: Instant,
         override val lastModifiedAt: Instant,
         override val lastModifiedBy: GroupParticipantDto,
@@ -88,6 +92,7 @@ sealed class TabEntryDto {
         override val currency: Currency,
         /** The participant who received the money. Always non-null for settlements. */
         val receivedBy: GroupParticipantDto,
+        override val entryDate: LocalDate,
         override val createdAt: Instant,
         override val lastModifiedAt: Instant,
         override val lastModifiedBy: GroupParticipantDto,
