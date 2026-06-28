@@ -311,14 +311,19 @@ class GroupService(
         beforeCreatedAt: Instant?,
         pageSize: Int,
     ): List<TabEntryDto> {
-        return tabEntryRepository
-            .findByGroupIdBeforeEntryDate(
-                groupId = groupId,
-                beforeDate = beforeDate ?: LocalDate.MAX,
-                beforeCreatedAt = beforeCreatedAt ?: Instant.now(),
-                pageable = PageRequest.of(0, pageSize),
-            ).content
-            .map { it.toTabEntry().toTabEntryDto() }
+        val page = PageRequest.of(0, pageSize)
+        val slice =
+            if (beforeDate != null && beforeCreatedAt != null) {
+                tabEntryRepository.findByGroupIdBeforeEntryDate(
+                    groupId = groupId,
+                    beforeDate = beforeDate,
+                    beforeCreatedAt = beforeCreatedAt,
+                    pageable = page,
+                )
+            } else {
+                tabEntryRepository.findFirstPageByGroupId(groupId, page)
+            }
+        return slice.content.map { it.toTabEntry().toTabEntryDto() }
     }
 
     private fun addParticipantsToGroupInternal(
