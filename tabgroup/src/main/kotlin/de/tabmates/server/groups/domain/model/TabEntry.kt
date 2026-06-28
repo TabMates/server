@@ -6,6 +6,7 @@ import de.tabmates.server.common.domain.type.TabEntrySplitId
 import de.tabmates.server.common.domain.type.UserId
 import java.math.BigDecimal
 import java.time.Instant
+import java.time.LocalDate
 import java.util.Currency
 
 /**
@@ -26,6 +27,7 @@ sealed class TabEntry {
     abstract val amount: BigDecimal
     abstract val currency: Currency
     abstract val entryType: EntryType
+    abstract val entryDate: LocalDate
     abstract val createdAt: Instant
     abstract val lastModifiedAt: Instant
     abstract val lastModifiedBy: GroupParticipant
@@ -49,6 +51,7 @@ sealed class TabEntry {
         override val amount: BigDecimal,
         override val currency: Currency,
         val splits: List<TabEntrySplit>,
+        override val entryDate: LocalDate,
         override val createdAt: Instant,
         override val lastModifiedAt: Instant,
         override val lastModifiedBy: GroupParticipant,
@@ -73,6 +76,7 @@ sealed class TabEntry {
         override val amount: BigDecimal,
         override val currency: Currency,
         val splits: List<TabEntrySplit>,
+        override val entryDate: LocalDate,
         override val createdAt: Instant,
         override val lastModifiedAt: Instant,
         override val lastModifiedBy: GroupParticipant,
@@ -98,6 +102,7 @@ sealed class TabEntry {
         override val amount: BigDecimal,
         override val currency: Currency,
         val receivedBy: GroupParticipant,
+        override val entryDate: LocalDate,
         override val createdAt: Instant,
         override val lastModifiedAt: Instant,
         override val lastModifiedBy: GroupParticipant,

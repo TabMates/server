@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 import java.math.BigDecimal
 import java.time.Instant
+import java.time.LocalDate
 
 interface TabEntryRepository : JpaRepository<TabEntryEntity, TabEntryId> {
     @Query(
@@ -19,13 +20,15 @@ interface TabEntryRepository : JpaRepository<TabEntryEntity, TabEntryId> {
         SELECT te
         FROM TabEntryEntity te
         WHERE te.groupId = :groupId
-        AND te.createdAt < :before
-        ORDER BY te.createdAt DESC
+        AND (te.entryDate < :beforeDate
+             OR (te.entryDate = :beforeDate AND te.createdAt < :beforeCreatedAt))
+        ORDER BY te.entryDate DESC, te.createdAt DESC
     """,
     )
-    fun findByTabEntryIdBefore(
+    fun findByGroupIdBeforeEntryDate(
         groupId: GroupId,
-        before: Instant,
+        beforeDate: LocalDate,
+        beforeCreatedAt: Instant,
         pageable: Pageable,
     ): Slice<TabEntryEntity>
 
@@ -50,12 +53,12 @@ interface TabEntryRepository : JpaRepository<TabEntryEntity, TabEntryId> {
     @Query(
         value = """
             INSERT INTO group_service.tab_entries
-                (id, title, description, amount, currency, entry_type,
+                (id, title, description, amount, currency, entry_type, entry_date,
                  group_id, creator_id, paid_by_user_id, received_by_user_id,
                  created_at, last_modified_at, last_modified_by_user_id,
                  version, deleted_at, deleted_by_user_id)
             VALUES
-                (:id, :title, :description, :amount, :currency, :entryType,
+                (:id, :title, :description, :amount, :currency, :entryType, :entryDate,
                  :groupId, :creatorId, :paidByUserId, :receivedByUserId,
                  CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, :lastModifiedByUserId,
                  1, NULL, NULL)
@@ -69,6 +72,7 @@ interface TabEntryRepository : JpaRepository<TabEntryEntity, TabEntryId> {
         @Param("amount") amount: BigDecimal,
         @Param("currency") currency: String,
         @Param("entryType") entryType: String,
+        @Param("entryDate") entryDate: LocalDate,
         @Param("groupId") groupId: GroupId,
         @Param("creatorId") creatorId: UserId,
         @Param("paidByUserId") paidByUserId: UserId,

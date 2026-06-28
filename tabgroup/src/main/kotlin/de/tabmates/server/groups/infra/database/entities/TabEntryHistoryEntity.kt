@@ -22,6 +22,7 @@ import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
 import java.math.BigDecimal
 import java.time.Instant
+import java.time.LocalDate
 import java.util.Currency
 
 /**
@@ -111,6 +112,11 @@ class TabEntryHistoryEntity(
     @Column(name = "entry_type", nullable = false, length = 12)
     @Enumerated(EnumType.STRING)
     var entryType: EntryTypeDatabase,
+    /**
+     * The calendar date on which the entry actually happened at this snapshot.
+     */
+    @Column(name = "entry_date", nullable = false)
+    var entryDate: LocalDate,
     @Column(name = "paid_by_user_id", nullable = false)
     var paidByUserId: UserId,
     /**

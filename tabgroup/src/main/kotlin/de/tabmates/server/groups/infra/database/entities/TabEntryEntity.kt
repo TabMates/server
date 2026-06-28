@@ -27,6 +27,7 @@ import org.hibernate.annotations.OnDeleteAction
 import org.hibernate.annotations.UpdateTimestamp
 import java.math.BigDecimal
 import java.time.Instant
+import java.time.LocalDate
 import java.util.Currency
 
 /**
@@ -49,6 +50,10 @@ import java.util.Currency
         Index(
             name = "idx_tab_entry_group_id_created_at",
             columnList = "group_id,created_at DESC",
+        ),
+        Index(
+            name = "idx_tab_entry_group_id_entry_date",
+            columnList = "group_id,entry_date DESC,created_at DESC",
         ),
         Index(
             name = "idx_tab_entry_group_id_deleted_at",
@@ -75,6 +80,12 @@ class TabEntryEntity(
     @Column(name = "entry_type", nullable = false, length = 12)
     @Enumerated(EnumType.STRING)
     var entryType: EntryTypeDatabase,
+    /**
+     * The calendar date on which this entry actually happened (set by the client),
+     * as opposed to [createdAt] which is when the record was created on the server.
+     */
+    @Column(name = "entry_date", nullable = false)
+    var entryDate: LocalDate,
     @Column(
         name = "group_id",
         nullable = false,

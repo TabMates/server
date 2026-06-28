@@ -42,6 +42,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
 import java.time.Instant
+import java.time.LocalDate
 import java.util.Currency
 import java.util.UUID
 
@@ -64,6 +65,7 @@ class TabEntryService(
         description: String,
         amount: BigDecimal,
         currency: Currency,
+        entryDate: LocalDate,
         splits: List<TabEntrySplit>,
         tabEntryId: TabEntryId? = null,
     ): TabEntry =
@@ -76,6 +78,7 @@ class TabEntryService(
             description,
             amount,
             currency,
+            entryDate,
             splits,
             tabEntryId,
         )
@@ -89,6 +92,7 @@ class TabEntryService(
         description: String,
         amount: BigDecimal,
         currency: Currency,
+        entryDate: LocalDate,
         splits: List<TabEntrySplit>,
         tabEntryId: TabEntryId? = null,
     ): TabEntry =
@@ -101,6 +105,7 @@ class TabEntryService(
             description,
             amount,
             currency,
+            entryDate,
             splits,
             tabEntryId,
         )
@@ -115,6 +120,7 @@ class TabEntryService(
         description: String,
         amount: BigDecimal,
         currency: Currency,
+        entryDate: LocalDate,
         tabEntryId: TabEntryId? = null,
     ): TabEntry {
         val group =
@@ -148,6 +154,7 @@ class TabEntryService(
             amount = amount,
             currency = currency.currencyCode,
             entryType = EntryType.SETTLEMENT.toEntryTypeDatabase().name,
+            entryDate = entryDate,
             groupId = groupId,
             creatorId = creatorId,
             paidByUserId = paidByUserId,
@@ -179,6 +186,7 @@ class TabEntryService(
         description: String? = null,
         amount: BigDecimal? = null,
         currency: Currency? = null,
+        entryDate: LocalDate? = null,
         splits: List<TabEntrySplit>? = null,
     ): TabEntry =
         updateSplitEntry(
@@ -190,6 +198,7 @@ class TabEntryService(
             description,
             amount,
             currency,
+            entryDate,
             splits,
         )
 
@@ -202,6 +211,7 @@ class TabEntryService(
         description: String? = null,
         amount: BigDecimal? = null,
         currency: Currency? = null,
+        entryDate: LocalDate? = null,
         splits: List<TabEntrySplit>? = null,
     ): TabEntry =
         updateSplitEntry(
@@ -213,6 +223,7 @@ class TabEntryService(
             description,
             amount,
             currency,
+            entryDate,
             splits,
         )
 
@@ -226,6 +237,7 @@ class TabEntryService(
         description: String? = null,
         amount: BigDecimal? = null,
         currency: Currency? = null,
+        entryDate: LocalDate? = null,
     ): TabEntry {
         val existingTabEntry =
             tabEntryRepository.findByIdOrNull(tabEntryId)
@@ -263,6 +275,7 @@ class TabEntryService(
         description?.let { existingTabEntry.description = it }
         amount?.let { existingTabEntry.amount = it }
         currency?.let { existingTabEntry.currency = it }
+        entryDate?.let { existingTabEntry.entryDate = it }
 
         paidByUserId?.let { userId ->
             val paidByUser =
@@ -414,6 +427,7 @@ class TabEntryService(
         description: String,
         amount: BigDecimal,
         currency: Currency,
+        entryDate: LocalDate,
         splits: List<TabEntrySplit>,
         tabEntryId: TabEntryId?,
     ): TabEntry {
@@ -444,6 +458,7 @@ class TabEntryService(
             amount = amount,
             currency = currency.currencyCode,
             entryType = entryType.toEntryTypeDatabase().name,
+            entryDate = entryDate,
             groupId = groupId,
             creatorId = creatorId,
             paidByUserId = paidByUserId,
@@ -490,6 +505,7 @@ class TabEntryService(
         description: String?,
         amount: BigDecimal?,
         currency: Currency?,
+        entryDate: LocalDate?,
         splits: List<TabEntrySplit>?,
     ): TabEntry {
         val existingTabEntry =
@@ -532,6 +548,7 @@ class TabEntryService(
         description?.let { existingTabEntry.description = it }
         amount?.let { existingTabEntry.amount = it }
         currency?.let { existingTabEntry.currency = it }
+        entryDate?.let { existingTabEntry.entryDate = it }
 
         paidByUserId?.let { userId ->
             val paidByUser =
@@ -593,6 +610,7 @@ class TabEntryService(
                 amount = tabEntry.amount,
                 currency = tabEntry.currency,
                 entryType = tabEntry.entryType,
+                entryDate = tabEntry.entryDate,
                 paidByUserId = tabEntry.paidByUserId,
                 receivedByUserId = tabEntry.receivedByUserId,
                 creatorId = tabEntry.creatorId,

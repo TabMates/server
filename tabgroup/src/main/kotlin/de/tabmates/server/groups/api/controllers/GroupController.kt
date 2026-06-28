@@ -28,6 +28,7 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
 import java.time.Instant
+import java.time.LocalDate
 
 @Validated
 @RestController
@@ -38,7 +39,8 @@ class GroupController(
     @GetMapping("{groupId}/tab-entries")
     fun getTabEntriesForGroup(
         @PathVariable("groupId") groupId: GroupId,
-        @RequestParam("before", required = false) before: Instant? = null,
+        @RequestParam("beforeDate", required = false) beforeDate: LocalDate? = null,
+        @RequestParam("beforeCreatedAt", required = false) beforeCreatedAt: Instant? = null,
         @RequestParam("pageSize", required = false)
         @Min(1)
         @Max(200)
@@ -50,7 +52,8 @@ class GroupController(
 
         return groupService.getTabEntries(
             groupId = groupId,
-            before = before ?: Instant.now(),
+            beforeDate = beforeDate,
+            beforeCreatedAt = beforeCreatedAt,
             pageSize = pageSize,
         )
     }

@@ -35,6 +35,7 @@ import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
+import java.time.LocalDate
 import java.util.Currency
 import java.util.UUID
 
@@ -301,18 +302,20 @@ class GroupService(
     @Cacheable(
         value = ["tabEntries"],
         key = "#groupId",
-        condition = "#before == null && #pageSize <= 50",
+        condition = "#beforeDate == null && #pageSize <= 50",
         sync = true,
     )
     fun getTabEntries(
         groupId: GroupId,
-        before: Instant?,
+        beforeDate: LocalDate?,
+        beforeCreatedAt: Instant?,
         pageSize: Int,
     ): List<TabEntryDto> {
         return tabEntryRepository
-            .findByTabEntryIdBefore(
+            .findByGroupIdBeforeEntryDate(
                 groupId = groupId,
-                before = before ?: Instant.now(),
+                beforeDate = beforeDate ?: LocalDate.MAX,
+                beforeCreatedAt = beforeCreatedAt ?: Instant.now(),
                 pageable = PageRequest.of(0, pageSize),
             ).content
             .map { it.toTabEntry().toTabEntryDto() }
