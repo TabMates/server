@@ -36,6 +36,19 @@ interface TabEntryRepository : JpaRepository<TabEntryEntity, TabEntryId> {
         """
         SELECT te
         FROM TabEntryEntity te
+        WHERE te.groupId = :groupId
+        ORDER BY te.entryDate DESC, te.createdAt DESC
+    """,
+    )
+    fun findFirstPageByGroupId(
+        groupId: GroupId,
+        pageable: Pageable,
+    ): Slice<TabEntryEntity>
+
+    @Query(
+        """
+        SELECT te
+        FROM TabEntryEntity te
         LEFT JOIN FETCH te.creator
         WHERE te.groupId IN :groupIds
             AND (te.createdAt, te.id) = (
