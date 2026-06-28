@@ -10,6 +10,7 @@ import org.springframework.amqp.core.TopicExchange
 import org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory
 import org.springframework.amqp.rabbit.connection.ConnectionFactory
 import org.springframework.amqp.rabbit.core.RabbitTemplate
+import org.springframework.amqp.support.converter.DefaultJacksonJavaTypeMapper
 import org.springframework.amqp.support.converter.JacksonJavaTypeMapper
 import org.springframework.amqp.support.converter.JacksonJsonMessageConverter
 import org.springframework.context.annotation.Bean
@@ -42,8 +43,21 @@ class RabbitMqConfig {
                 .activateDefaultTyping(polymorphicTypeValidator, DefaultTyping.NON_FINAL)
                 .build()
 
+        val typeMapper =
+            DefaultJacksonJavaTypeMapper().apply {
+                typePrecedence = JacksonJavaTypeMapper.TypePrecedence.TYPE_ID
+                // Trusted packages are matched by exact package equality (no prefix/wildcard),
+                // so each concrete event package must be listed. Add new event packages here.
+                setTrustedPackages(
+                    "java.util",
+                    "java.lang",
+                    "de.tabmates.server.common.domain.events.user",
+                    "de.tabmates.server.common.domain.events.tabgroup",
+                )
+            }
+
         return JacksonJsonMessageConverter(objectMapper).apply {
-            typePrecedence = JacksonJavaTypeMapper.TypePrecedence.TYPE_ID
+            javaTypeMapper = typeMapper
         }
     }
 
