@@ -3,6 +3,6 @@
   "target": {
     "namespace": "android_app",
     "package_name": "de.tabmates.androidapp",
-    "sha256_cert_fingerprints": ["8F:56:3B:51:7E:10:F8:EA:3A:08:2D:49:86:BC:A4:AD:2A:02:5B:49:BD:E9:F6:6C:2E:96:6A:6C:B3:6F:53:02"]
+    "sha256_cert_fingerprints": ["48:13:61:A8:35:0C:DB:1A:A6:45:52:7B:2D:46:DC:DD:F4:0C:FB:E1:90:43:B9:24:5F:9A:1F:4D:52:32:03:00"]
   }
 }]
