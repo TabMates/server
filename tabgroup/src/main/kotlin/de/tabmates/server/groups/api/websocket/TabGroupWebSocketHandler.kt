@@ -18,7 +18,10 @@ import de.tabmates.server.groups.domain.event.GroupMetadataChangedEvent
 import de.tabmates.server.groups.domain.event.GroupParticipantJoinedEvent
 import de.tabmates.server.groups.domain.event.GroupParticipantLeftEvent
 import de.tabmates.server.groups.domain.event.TabEntryDeletedEvent
+import de.tabmates.server.groups.domain.exception.GroupNotFoundException
+import de.tabmates.server.groups.domain.exception.GroupParticipantNotFoundException
 import de.tabmates.server.groups.domain.exception.InvalidTabEntryException
+import de.tabmates.server.groups.domain.exception.TabEntryNotFoundException
 import de.tabmates.server.groups.service.GroupService
 import de.tabmates.server.groups.service.TabEntryService
 import org.slf4j.LoggerFactory
@@ -263,6 +266,51 @@ class TabGroupWebSocketHandler(
                     ErrorDto(
                         code = "INVALID_TAB_ENTRY",
                         message = e.message ?: "Invalid tab entry",
+                    ),
+            )
+        } catch (e: TabEntryNotFoundException) {
+            // Reported (not swallowed): an update/delete for an entry the server doesn't have must
+            // tell the client, otherwise the optimistic local edit silently reverts on next sync.
+            logger.warn("Tab entry not found for session ${session.id}: ${e.message}")
+            sendError(
+                session = userSession.session,
+                error =
+                    ErrorDto(
+                        code = "TAB_ENTRY_NOT_FOUND",
+                        message = e.message ?: "Tab entry not found",
+                    ),
+            )
+        } catch (e: GroupNotFoundException) {
+            logger.warn("Group not found for session ${session.id}: ${e.message}")
+            sendError(
+                session = userSession.session,
+                error =
+                    ErrorDto(
+                        code = "GROUP_NOT_FOUND",
+                        message = e.message ?: "Group not found",
+                    ),
+            )
+        } catch (e: GroupParticipantNotFoundException) {
+            logger.warn("Group participant not found for session ${session.id}: ${e.message}")
+            sendError(
+                session = userSession.session,
+                error =
+                    ErrorDto(
+                        code = "GROUP_PARTICIPANT_NOT_FOUND",
+                        message = e.message ?: "Group participant not found",
+                    ),
+            )
+        } catch (e: Exception) {
+            // Catch-all so a failed write (e.g. a rolled-back transaction) is never silently
+            // dropped. Without this the client deletes its durable outbox row on send and the
+            // edit reverts on restart with no error surfaced anywhere.
+            logger.error("Failed to handle WebSocket message from session ${session.id}", e)
+            sendError(
+                session = userSession.session,
+                error =
+                    ErrorDto(
+                        code = "INTERNAL_ERROR",
+                        message = "Could not process the message",
                     ),
             )
         }
