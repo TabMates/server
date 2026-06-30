@@ -2,25 +2,36 @@
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{emails/layout :: layout(~{::content}, 'Verify your TabMates account')}">
 <body>
-<div th:fragment="content" class="content-padding">
-    <h1>Welcome to TabMates, <span th:text="${username}">User</span>!</h1>
+<td th:fragment="content"
+    style="padding:36px 40px; color:#4a3526; font-size:16px; line-height:1.6; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+    <h1 style="margin:0 0 20px 0; color:#612000; font-size:24px; font-weight:bold;">
+        Welcome to TabMates, <span th:text="${username}">User</span>!
+    </h1>
 
-    <p>Thanks for creating an account with TabMates. We're excited to have you on board!</p>
+    <p style="margin:0 0 16px 0;">Thanks for creating an account with TabMates. We're excited to have you on board!</p>
 
-    <p>To get started, please verify your email address by clicking the button below:</p>
+    <p style="margin:0 0 24px 0;">To get started, please verify your email address by clicking the button below:</p>
 
-    <div class="text-center">
-        <a th:href="${verificationUrl}" class="button" style="color: blue;">Verify Email Address</a>
+    <!-- Bulletproof CTA button -->
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:8px auto 8px auto;">
+        <tr>
+            <td align="center" bgcolor="#d2762a" style="border-radius:8px;">
+                <a th:href="${verificationUrl}" href="#"
+                   style="display:inline-block; padding:14px 32px; color:#ffffff; font-size:16px; font-weight:bold; text-decoration:none; border-radius:8px;">
+                    Verify Email Address
+                </a>
+            </td>
+        </tr>
+    </table>
+
+    <div style="margin-top:32px; padding-top:20px; border-top:1px solid #e8dcc4; color:#6b5d4f; font-size:14px;">
+        <p style="margin:0 0 8px 0;"><strong style="color:#612000;">Why verify?</strong></p>
+        <p style="margin:0 0 16px 0;">Email verification helps us ensure that you own this email address and protects your account from unauthorized access.</p>
+
+        <p style="margin:0 0 16px 0;">This verification link will expire in <strong>24 hours</strong> for security reasons. If it expires, you can request a new one from your account settings.</p>
+
+        <p style="margin:0;">If you didn't create an account with TabMates, you can safely ignore this email.</p>
     </div>
-
-    <div class="text-muted" style="margin-top: 30px; padding-top: 20px; border-top: 1px solid #e9ecef;">
-        <p><strong>Why verify?</strong></p>
-        <p>Email verification helps us ensure that you own this email address and protects your account from unauthorized access.</p>
-
-        <p style="margin-top: 20px;">This verification link will expire in <strong>24 hours</strong> for security reasons. If it expires, you can request a new one from your account settings.</p>
-
-        <p style="margin-top: 20px;">If you didn't create an account with TabMates, you can safely ignore this email.</p>
-    </div>
-</div>
+</td>
 </body>
 </html>

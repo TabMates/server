@@ -5,6 +5,7 @@ import de.tabmates.server.notification.infra.config.EmailQuotaConfig
 import de.tabmates.server.notification.infra.redis.EmailQuotaLimiter
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.core.io.ClassPathResource
 import org.springframework.mail.MailException
 import org.springframework.mail.javamail.JavaMailSender
 import org.springframework.mail.javamail.MimeMessageHelper
@@ -133,6 +134,9 @@ class EmailService(
             setTo(to)
             setSubject(subject)
             setText(htmlContent, true)
+            // Inline brand logo referenced as <img src="cid:tabmatesLogo"> in the templates.
+            // Must be added after setText (JavaMail multipart ordering requirement).
+            addInline("tabmatesLogo", ClassPathResource("templates/emails/images/tabmates-logo.png"), "image/png")
         }
         try {
             javaMailSender.send(message)
