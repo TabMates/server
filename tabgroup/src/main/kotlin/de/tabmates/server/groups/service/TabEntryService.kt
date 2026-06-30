@@ -5,6 +5,7 @@ import de.tabmates.server.common.domain.type.GroupId
 import de.tabmates.server.common.domain.type.TabEntryId
 import de.tabmates.server.common.domain.type.UserId
 import de.tabmates.server.common.infra.messagequeue.EventPublisher
+import de.tabmates.server.groups.domain.event.TabEntriesChangedEvent
 import de.tabmates.server.groups.domain.event.TabEntryDeletedEvent
 import de.tabmates.server.groups.domain.exception.GroupNotFoundException
 import de.tabmates.server.groups.domain.exception.GroupParticipantNotFoundException
@@ -174,6 +175,7 @@ class TabEntryService(
                     groupId = groupId,
                 ),
         )
+        applicationEventPublisher.publishEvent(TabEntriesChangedEvent(groupId))
         return savedTabEntry.toTabEntry()
     }
 
@@ -300,6 +302,7 @@ class TabEntryService(
 
         val savedTabEntry = tabEntryRepository.save(existingTabEntry)
         saveHistory(savedTabEntry, ChangeType.UPDATED, modifiedByUserId)
+        applicationEventPublisher.publishEvent(TabEntriesChangedEvent(savedTabEntry.groupId))
         return savedTabEntry.toTabEntry()
     }
 
@@ -340,6 +343,7 @@ class TabEntryService(
                 tabEntryId = savedTabEntry.id!!,
             ),
         )
+        applicationEventPublisher.publishEvent(TabEntriesChangedEvent(savedTabEntry.groupId))
 
         saveHistory(savedTabEntry, ChangeType.DELETED, deletedByUserId)
     }
@@ -488,6 +492,7 @@ class TabEntryService(
                     groupId = groupId,
                 ),
         )
+        applicationEventPublisher.publishEvent(TabEntriesChangedEvent(groupId))
         return savedTabEntry.toTabEntry()
     }
 
@@ -589,6 +594,7 @@ class TabEntryService(
 
         val savedTabEntry = tabEntryRepository.save(existingTabEntry)
         saveHistory(savedTabEntry, ChangeType.UPDATED, modifiedByUserId)
+        applicationEventPublisher.publishEvent(TabEntriesChangedEvent(savedTabEntry.groupId))
         return savedTabEntry.toTabEntry()
     }
 

@@ -47,6 +47,9 @@ class GroupService(
     private val placeholderClaimService: PlaceholderClaimService,
     private val applicationEventPublisher: ApplicationEventPublisher,
 ) {
+    // Same reasoning as findGroupsByUser: keep the lazy mapping inside a session rather than
+    // relying on Open-Session-In-View.
+    @Transactional(readOnly = true)
     fun getGroupById(
         groupId: GroupId,
         requestedUserId: UserId,
@@ -56,6 +59,11 @@ class GroupService(
             ?.toGroup(lastTabEntryForGroup(groupId))
     }
 
+    // readOnly transaction so lazy associations (e.g. a tab entry's split participants) can be
+    // initialised during mapping. Without it this only works under Open-Session-In-View, which
+    // does not cover the WebSocket connection path (afterConnectionEstablished) and there throws
+    // LazyInitializationException, closing the socket and preventing any queued write from syncing.
+    @Transactional(readOnly = true)
     fun findGroupsByUser(userId: UserId): List<Group> {
         val groupEntities = groupRepository.findAllByUserId(userId)
         val groupIds = groupEntities.mapNotNull { it.id }
