@@ -1,8 +1,23 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
 <body>
-<div th:fragment="header" style="background-color: #000000; padding: 30px 20px; text-align: center;">
-    <h1 style="color: #ffffff; margin: 0; font-size: 24px;">TabMates</h1>
-</div>
+<table th:fragment="header" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+       style="background-color:#fbe9c7;">
+    <tr>
+        <td align="center" style="padding:32px 24px 24px 24px;">
+            <!-- Logo -->
+            <img src="cid:tabmatesLogo" width="64" height="64" alt="TabMates"
+                 style="display:block; width:64px; height:64px; margin:0 auto 12px auto;">
+            <!-- Wordmark -->
+            <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; font-size:32px; font-weight:bold; line-height:1;">
+                <span style="color:#d2762a;">Tab</span><span style="color:#612000;">Mates</span>
+            </div>
+            <!-- Tagline -->
+            <div style="margin-top:8px; font-size:14px; color:#8a7a62; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+                Split shared expenses &bull; Settle up easy
+            </div>
+        </td>
+    </tr>
+</table>
 </body>
 </html>
