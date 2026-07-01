@@ -16,6 +16,7 @@ import jakarta.persistence.ManyToMany
 import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
 import org.hibernate.annotations.CreationTimestamp
+import org.hibernate.annotations.UpdateTimestamp
 import java.time.Instant
 import java.util.Currency
 
@@ -64,4 +65,10 @@ class GroupEntity(
     var inviteToken: String,
     @CreationTimestamp
     var createdAt: Instant = Instant.now(),
+    // Bumped on metadata edits automatically via @UpdateTimestamp. Membership changes only mutate
+    // the participants join table (which does not dirty this entity), so those service methods set
+    // updatedAt explicitly. Drives the account-wide delta sync (GET /api/sync?since=).
+    @UpdateTimestamp
+    @Column(name = "updated_at", nullable = false)
+    var updatedAt: Instant = Instant.now(),
 )
