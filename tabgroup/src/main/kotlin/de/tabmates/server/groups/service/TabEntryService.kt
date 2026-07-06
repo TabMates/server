@@ -124,6 +124,12 @@ class TabEntryService(
         entryDate: LocalDate,
         tabEntryId: TabEntryId? = null,
     ): TabEntry {
+        // Idempotent replay: see addSplitEntry. A re-sent settlement with the same client id is a
+        // no-op that returns the already-persisted entry.
+        if (tabEntryId != null) {
+            tabEntryRepository.findByIdOrNull(tabEntryId)?.let { return it.toTabEntry() }
+        }
+
         val group =
             groupRepository.findGroupById(groupId, creatorId)
                 ?: throw GroupNotFoundException()
@@ -437,6 +443,12 @@ class TabEntryService(
     ): TabEntry {
         if (splits.isEmpty()) {
             throw InvalidTabEntryException("${entryType.name} entries must have non-empty splits")
+        }
+
+        // Idempotent replay: an offline client re-sending a create with the same client-generated
+        // id (after reconnect) must not error or double-insert. Return the existing entry as-is.
+        if (tabEntryId != null) {
+            tabEntryRepository.findByIdOrNull(tabEntryId)?.let { return it.toTabEntry() }
         }
 
         val group =

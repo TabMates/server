@@ -218,6 +218,9 @@ class GroupService(
         groupRepository.save(
             group.apply {
                 this.participants = group.participants - participantToRemove
+                // See addParticipantsToGroupInternal: bump the change cursor explicitly so a
+                // remaining member's delta sync picks up the membership change.
+                this.updatedAt = Instant.now()
             },
         )
 
@@ -351,6 +354,9 @@ class GroupService(
                 .save(
                     group.apply {
                         this.participants = group.participants + users
+                        // Collection-only changes don't reliably trip @UpdateTimestamp, so bump the
+                        // group's change cursor explicitly to make this catchable by delta sync.
+                        this.updatedAt = Instant.now()
                     },
                 ).toGroup(lastTabEntry)
 

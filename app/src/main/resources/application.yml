@@ -81,6 +81,15 @@ spring:
             enable: true
             required: true
 
+server:
+  # gzip responses (opt-in via the client's Accept-Encoding: gzip). Mainly shrinks the initial
+  # /api/sync snapshot on mobile; small responses below min-response-size are left uncompressed.
+  # An external nginx in production passes the upstream Content-Encoding through unchanged.
+  compression:
+    enabled: true
+    mime-types: application/json
+    min-response-size: 1024
+
 management:
   endpoints:
     web:

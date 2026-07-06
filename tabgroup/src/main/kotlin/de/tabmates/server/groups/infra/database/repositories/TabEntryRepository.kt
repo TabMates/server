@@ -45,6 +45,42 @@ interface TabEntryRepository : JpaRepository<TabEntryEntity, TabEntryId> {
         pageable: Pageable,
     ): Slice<TabEntryEntity>
 
+    // Full snapshot for account-wide sync: every entry (incl. soft-deleted) across all groups the
+    // user belongs to. Deleted rows are intentionally returned so clients can mirror deletions.
+    @Query(
+        """
+        SELECT te
+        FROM TabEntryEntity te
+        WHERE te.groupId IN (
+            SELECT g.id
+            FROM GroupEntity g
+            JOIN g.participants p
+            WHERE p.userId = :userId
+        )
+    """,
+    )
+    fun findAllByUserGroups(userId: UserId): List<TabEntryEntity>
+
+    // Delta counterpart: only entries changed at or after the client's cursor. lastModifiedAt is
+    // bumped on create, update and soft-delete, so this covers all three change kinds.
+    @Query(
+        """
+        SELECT te
+        FROM TabEntryEntity te
+        WHERE te.lastModifiedAt >= :since
+        AND te.groupId IN (
+            SELECT g.id
+            FROM GroupEntity g
+            JOIN g.participants p
+            WHERE p.userId = :userId
+        )
+    """,
+    )
+    fun findByUserGroupsModifiedAfter(
+        userId: UserId,
+        since: Instant,
+    ): List<TabEntryEntity>
+
     @Query(
         """
         SELECT te
