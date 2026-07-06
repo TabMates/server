@@ -31,6 +31,7 @@ Each feature module follows `api/ → service/ → domain/ → infra/`:
 - **`infra/database/entities/`** – JPA `@Entity` classes (mutable `var` properties, nullable `id`)
 - **`infra/database/mappers/`** – Extension functions `Entity.toDomainModel()`
 - **`infra/database/repositories/`** – Spring Data JPA repositories
+- **Other `infra/` sub-packages as needed** – `infra/messaging/` (RabbitMQ listeners), `infra/api/` (external HTTP clients, e.g. `CurrencyApiClient`), `infra/snapshot/`, `infra/converters/`, `infra/config/`; request validation lives in `api/validation/`
 
 **Two mapper layers exist:** `infra/database/mappers/` (entity → domain) and `api/mappers/` (domain → DTO). Keep them separate.
 
@@ -59,25 +60,41 @@ Tab entry CRUD operations use raw WebSocket (not STOMP) via `TabGroupWebSocketHa
 - Auth: JWT access token in `Authorization` header during the WebSocket handshake; token expiry is tracked per-session and enforced via scheduled pings.
 - Per-session rate limiting (30 messages/minute) and ping/pong heartbeat (30 s interval, 60 s timeout) are built into the handler.
 
+### Offline Sync
+Offline-first clients sync via `GET /api/sync` (`tabgroup/.../api/controllers/SyncController.kt`, logic in `SyncService.kt`):
+- No `since` param → full account-wide snapshot. `since=<Instant>` (the `serverTime` from the previous response) → incremental delta.
+- The delta is driven by `updated_at` change cursors (e.g. `groups.updated_at` + index `idx_groups_updated_at`, added in `V12`). New tables/columns that participate in sync need the same cursor treatment.
+- Deltas include soft-deleted tab entries (non-null `deletedAt`); `activeGroupIds` lets clients prune groups they lost access to.
+- **Idempotent creates:** clients may supply the entity ID on create (`NewTabEntryDto.id: TabEntryId?` → optional `tabEntryId` params in `TabEntryService`). If the ID already exists, the create is a no-op returning the existing entity — the primary key doubles as the idempotency key (no separate header/table). Any new mutating endpoint reachable by offline clients must be replay-safe the same way (see `TabEntryCreateIdempotencyTest`).
+- JSON responses ≥ 1 KB are gzip-compressed (`server.compression` in `application.yml`) — mainly for the initial sync snapshot.
+
 ## Build & Run
 
 ```bash
-./gradlew build                                       # Full build + ktlint check
+./gradlew build                                       # Full build + tests + ktlint check
+./gradlew test                                        # Tests only
 ./gradlew :app:bootRun --args='--spring.profiles.active=dev'  # Run with dev profile (relaxed rate limits, ddl-auto=update)
 ./gradlew ktlintCheck                                 # Lint only
 ./gradlew ktlintFormat                                # Auto-format
 ```
+
+### CI (`.github/workflows/pr-build.yml`)
+PRs run two jobs: `ktlintCheck`, and `./gradlew build` (which includes the test suite) followed by a **compiler-warnings baseline gate**: `.github/check-compiler-warnings.sh` fails the build on any Kotlin `w:` warning not matched by a line in `.github/compiler-warnings-baseline.txt`. Fix new warnings; only append to the baseline if a warning is genuinely acceptable. Reproduce locally with `./gradlew clean build 2>&1 | bash .github/check-compiler-warnings.sh`.
 
 Convention plugins in `build-logic/` apply shared config. New library modules should apply `tabmates.spring-boot-service`; only `app` applies `tabmates.spring-boot-app`. The version catalog is at `gradle/libs.versions.toml` — add dependencies there, not inline.
 
 ### Required Infrastructure
 PostgreSQL, Redis, RabbitMQ. Dev profile (`application-dev.yml`) uses `ddl-auto: update`; production uses `validate`. Each module uses its own **database schema** (e.g., `user_service`, `group_service`, `notification_service`) declared in `@Table` annotations.
 
-**Flyway** is configured in `app/` and enabled only in the `production` profile. SQL scripts live in `app/src/main/resources/db/migration/` and follow the `V{n}__{description}.sql` naming convention. Migration docs go in `docs/migrations/`.
+**Flyway** is configured in `app/` and enabled only in the `production` profile. SQL scripts live in `app/src/main/resources/db/migration/` and follow the `V{n}__{description}.sql` naming convention. Each migration gets a companion doc in `docs/migrations/V{n}__{description}.md` (docs currently exist for V3–V6; V7–V12 backfill is pending — don't let new migrations add to that gap).
 
 ## Code Style
 - **ktlint** with experimental rules enabled; runs automatically on build
 - Kotlin compiler flags: `-Xjsr305=strict` (strict null-safety for Java interop)
 - JVM target: 21
-- No tests exist yet — test infrastructure (JUnit 5, MockK, Spring Test) is configured in build-logic
+
+## Testing
+- JUnit 5 + MockK unit tests in `{module}/src/test/kotlin/`; run with `./gradlew test` (also part of `./gradlew build` and CI).
+- Tests currently cover `common` (e.g. `RabbitMqConfigTest`) and `tabgroup` (e.g. `SyncServiceTest`, `TabEntryCreateIdempotencyTest`); `user`, `notification`, and `app` have none yet — add tests alongside new logic there.
+- Shared test infrastructure (JUnit 5, MockK, Spring Test) comes from build-logic; module-specific test dependencies go in that module's `build.gradle.kts` (see `tabgroup/build.gradle.kts`: `testImplementation(libs.mockk.test)`).
 
