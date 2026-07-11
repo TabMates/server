@@ -29,6 +29,17 @@ class ApiKeyFilter(
         response: HttpServletResponse,
         filterChain: FilterChain,
     ) {
+        // CORS preflight requests carry Access-Control-Request-Method and never the API key
+        // header; let them through so Spring Security's CorsFilter can answer them. The
+        // actual request that follows is still key-checked. Gate on the preflight header so
+        // only genuine preflights bypass the key, not every OPTIONS request.
+        if (request.method.equals("OPTIONS", ignoreCase = true) &&
+            request.getHeader("Access-Control-Request-Method") != null
+        ) {
+            filterChain.doFilter(request, response)
+            return
+        }
+
         val path = request.requestURI
         if (SKIP_PATHS.any { path.startsWith(it) }) {
             filterChain.doFilter(request, response)

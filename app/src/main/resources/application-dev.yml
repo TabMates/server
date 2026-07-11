@@ -23,7 +23,11 @@ tabmates:
     ip:
       apply-limit: false
   web-socket:
-    allowed-origin: "http://localhost:8080"
+    # Include the web dev server origin — the browser's websocket handshake carries it.
+    allowed-origin: "http://localhost:8080,http://localhost:8081"
+  cors:
+    # Lets the web app (dev server origin) call the API directly in the browser.
+    allowed-origins: "http://localhost:8081"
 
 firebase:
   credentials-path: "classpath:firebase-credentials/tabmates-firebase-adminsdk.json"
