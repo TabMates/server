@@ -36,8 +36,11 @@ import org.springframework.web.socket.PongMessage
 import org.springframework.web.socket.TextMessage
 import org.springframework.web.socket.WebSocketSession
 import org.springframework.web.socket.handler.TextWebSocketHandler
+import org.springframework.web.util.UriComponentsBuilder
 import tools.jackson.core.JacksonException
 import tools.jackson.databind.ObjectMapper
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.locks.ReentrantReadWriteLock
@@ -62,27 +65,30 @@ class TabGroupWebSocketHandler(
     private val sessionMessageTimestamps = ConcurrentHashMap<String, ArrayDeque<Long>>()
 
     override fun afterConnectionEstablished(session: WebSocketSession) {
-        val authHeader =
+        // Browsers cannot set headers on a WebSocket handshake, so web clients send the token
+        // as an access_token query parameter instead; the header stays the primary path.
+        val credentials =
             session
                 .handshakeHeaders
                 .getFirst(HttpHeaders.AUTHORIZATION)
+                ?: session.accessTokenQueryParam()
                 ?: run {
-                    logger.warn("Session ${session.id} was closed due to missing Authorization header")
+                    logger.warn("Session ${session.id} was closed due to missing credentials")
                     session.close(CloseStatus.SERVER_ERROR.withReason("Authentication failed"))
                     return
                 }
 
         // Validate the access token BEFORE extracting the user ID.
         // Without this check, expired or refresh tokens could establish a session.
-        if (!jwtService.validateAccessToken(authHeader)) {
+        if (!jwtService.validateAccessToken(credentials)) {
             logger.warn("Session ${session.id} was closed due to invalid or expired access token")
             session.close(CloseStatus.SERVER_ERROR.withReason("Authentication failed"))
             return
         }
 
-        val userId = jwtService.getUserIdFromToken(authHeader)
+        val userId = jwtService.getUserIdFromToken(credentials)
         val tokenExpiresAt =
-            jwtService.getTokenExpiration(authHeader)
+            jwtService.getTokenExpiration(credentials)
                 ?: run {
                     logger.warn("Session ${session.id} was closed due to missing token expiration")
                     session.close(CloseStatus.SERVER_ERROR.withReason("Authentication failed"))
@@ -708,6 +714,16 @@ class TabGroupWebSocketHandler(
             }
         }
     }
+
+    private fun WebSocketSession.accessTokenQueryParam(): String? =
+        uri
+            ?.let {
+                UriComponentsBuilder
+                    .fromUri(it)
+                    .build()
+                    .queryParams
+                    .getFirst("access_token")
+            }?.let { URLDecoder.decode(it, StandardCharsets.UTF_8) }
 
     private data class UserSession(
         val userId: UserId,

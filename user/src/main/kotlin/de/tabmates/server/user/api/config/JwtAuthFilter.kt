@@ -14,12 +14,23 @@ import org.springframework.web.filter.OncePerRequestFilter
 class JwtAuthFilter(
     private val jwtService: JwtService,
 ) : OncePerRequestFilter() {
+    companion object {
+        private const val WS_HANDSHAKE_PATH = "/ws/group"
+    }
+
     override fun doFilterInternal(
         request: HttpServletRequest,
         response: HttpServletResponse,
         filterChain: FilterChain,
     ) {
-        val authHeader = request.getHeader(HttpHeaders.AUTHORIZATION)
+        // Browsers cannot set headers on a WebSocket handshake, so the token may arrive as a
+        // query parameter there; every other route requires the header.
+        val authHeader =
+            request.getHeader(HttpHeaders.AUTHORIZATION)
+                ?: request
+                    .takeIf { it.requestURI == WS_HANDSHAKE_PATH }
+                    ?.getParameter("access_token")
+                    ?.let { "Bearer $it" }
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
             if (jwtService.validateAccessToken(authHeader)) {
                 val userId = jwtService.getUserIdFromToken(authHeader)

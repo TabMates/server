@@ -15,6 +15,7 @@ class ApiKeyFilter(
 ) : OncePerRequestFilter() {
     companion object {
         private const val API_KEY_HEADER = "x-api-key"
+        private const val WS_HANDSHAKE_PATH = "/ws/group"
         private val SKIP_PATHS =
             setOf(
                 "/actuator/health",
@@ -46,7 +47,11 @@ class ApiKeyFilter(
             return
         }
 
-        val providedKey = request.getHeader(API_KEY_HEADER)
+        // Browsers cannot set headers on a WebSocket handshake, so the key may arrive as a
+        // query parameter there; every other route requires the header.
+        val providedKey =
+            request.getHeader(API_KEY_HEADER)
+                ?: request.takeIf { it.requestURI == WS_HANDSHAKE_PATH }?.getParameter("api_key")
         if (providedKey.isNullOrBlank() || providedKey != apiKey) {
             response.status = HttpStatus.UNAUTHORIZED.value()
             response.contentType = MediaType.APPLICATION_JSON_VALUE
