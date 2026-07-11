@@ -142,6 +142,9 @@ class TabEntryService(
         if (paidByUserId == receivedByUserId) {
             throw InvalidTabEntryException("SETTLEMENT paidByUserId and receivedByUserId must be different")
         }
+        if (amount.signum() <= 0) {
+            throw InvalidTabEntryException("SETTLEMENT amount must be greater than zero")
+        }
         val participantIds = group.participants.map { it.userId }.toSet()
         if (paidByUserId !in participantIds) {
             throw InvalidTabEntryException("SETTLEMENT paidByUserId must be a member of the group")
@@ -270,6 +273,11 @@ class TabEntryService(
 
         if (resolvedPaidByUserId == resolvedReceivedByUserId) {
             throw InvalidTabEntryException("SETTLEMENT paidByUserId and receivedByUserId must be different")
+        }
+        amount?.let {
+            if (it.signum() <= 0) {
+                throw InvalidTabEntryException("SETTLEMENT amount must be greater than zero")
+            }
         }
         val participantIds = group.participants.map { it.userId }.toSet()
         if (resolvedPaidByUserId !in participantIds) {
