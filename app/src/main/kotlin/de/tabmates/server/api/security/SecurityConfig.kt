@@ -4,6 +4,7 @@ import de.tabmates.server.user.api.config.ApiKeyFilter
 import de.tabmates.server.user.api.config.JwtAuthFilter
 import jakarta.servlet.DispatcherType
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.boot.web.servlet.FilterRegistrationBean
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.http.HttpStatus
@@ -56,6 +57,19 @@ class SecurityConfig {
                     .authenticationEntryPoint(HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
             }.build()
     }
+
+    /**
+     * Boot auto-registers `Filter` beans at the servlet level, so without these both auth
+     * filters ran twice per request — once before the security chain and once inside it.
+     * Disable the servlet-level registration; the chain wiring above is the only one.
+     */
+    @Bean
+    fun apiKeyFilterRegistration(filter: ApiKeyFilter): FilterRegistrationBean<ApiKeyFilter> =
+        FilterRegistrationBean(filter).apply { isEnabled = false }
+
+    @Bean
+    fun jwtAuthFilterRegistration(filter: JwtAuthFilter): FilterRegistrationBean<JwtAuthFilter> =
+        FilterRegistrationBean(filter).apply { isEnabled = false }
 
     /**
      * Browser clients (the web app) can only call the API cross-origin when these headers
