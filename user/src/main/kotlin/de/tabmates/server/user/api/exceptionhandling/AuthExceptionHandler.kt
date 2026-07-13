@@ -5,6 +5,7 @@ import de.tabmates.server.user.domain.exception.EmailVerificationTokenAlreadyUse
 import de.tabmates.server.user.domain.exception.EmailVerificationTokenExpiredException
 import de.tabmates.server.user.domain.exception.InvalidCredentialsException
 import de.tabmates.server.user.domain.exception.RateLimitException
+import de.tabmates.server.user.domain.exception.SameEmailException
 import de.tabmates.server.user.domain.exception.SamePasswordException
 import de.tabmates.server.user.domain.exception.UserAlreadyExistsException
 import de.tabmates.server.user.domain.exception.UserNotAnonymousException
@@ -79,6 +80,14 @@ class AuthExceptionHandler {
     fun onSamePassword(e: SamePasswordException) =
         mapOf(
             "code" to "SAME_PASSWORD",
+            "message" to e.message,
+        )
+
+    @ExceptionHandler(SameEmailException::class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    fun onSameEmail(e: SameEmailException) =
+        mapOf(
+            "code" to "SAME_EMAIL",
             "message" to e.message,
         )
 

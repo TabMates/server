@@ -3,6 +3,7 @@ package de.tabmates.server.user.api.controllers
 import de.tabmates.server.common.api.util.requestedUserId
 import de.tabmates.server.user.api.config.IpRateLimit
 import de.tabmates.server.user.api.dto.AuthenticatedUserDto
+import de.tabmates.server.user.api.dto.ChangeEmailRequest
 import de.tabmates.server.user.api.dto.ChangePasswordRequest
 import de.tabmates.server.user.api.dto.ChangeUsernameRequest
 import de.tabmates.server.user.api.dto.EmailRequest
@@ -198,5 +199,23 @@ class AuthController(
                 userId = requestedUserId,
                 newUsername = body.newUsername,
             ).toUserDto()
+    }
+
+    @PostMapping("/change-email")
+    @IpRateLimit(
+        requests = 3,
+        duration = 1L,
+        unit = TimeUnit.HOURS,
+    )
+    fun changeEmail(
+        @Valid @RequestBody body: ChangeEmailRequest,
+    ) {
+        emailRateLimiter.withRateLimit(email = body.newEmail) {
+            userProfileService.changeEmail(
+                userId = requestedUserId,
+                newEmail = body.newEmail,
+                password = body.password,
+            )
+        }
     }
 }

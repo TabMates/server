@@ -26,6 +26,8 @@ class RegisteredUserEntity(
     var id: UserId? = null,
     @Column(nullable = false, unique = true)
     var email: String,
+    @Column
+    var pendingEmail: String? = null,
     @Column(nullable = false)
     var username: String,
     @Column(nullable = false)

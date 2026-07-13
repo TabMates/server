@@ -62,4 +62,20 @@ sealed class UserEvent(
         val verificationToken: String,
         override val eventKey: String = UserEventConstants.USER_ANONYMOUS_TO_REGISTERED_MIGRATED,
     ) : UserEvent(), TabMatesEvent
+
+    data class RequestEmailChange(
+        val userId: UserId,
+        val newEmail: String,
+        val username: String,
+        val verificationToken: String,
+        override val eventKey: String = UserEventConstants.USER_REQUEST_EMAIL_CHANGE,
+    ) : UserEvent(), TabMatesEvent
+
+    data class EmailUpdated(
+        val userId: UserId,
+        val oldEmail: String,
+        val newEmail: String,
+        val username: String,
+        override val eventKey: String = UserEventConstants.USER_EMAIL_UPDATED,
+    ) : UserEvent(), TabMatesEvent
 }

@@ -31,6 +31,8 @@ class RabbitMqConfigTest {
                 UserEvent.AnonymousUserCreated(userId, "bob"),
                 UserEvent.UsernameUpdated(userId, "old", "new"),
                 UserEvent.AnonymousToRegisteredMigrated(userId, "a@b.de", "alice", "tok"),
+                UserEvent.RequestEmailChange(userId, "new@b.de", "alice", "tok"),
+                UserEvent.EmailUpdated(userId, "a@b.de", "new@b.de", "alice"),
             )
 
         events.forEach { event ->

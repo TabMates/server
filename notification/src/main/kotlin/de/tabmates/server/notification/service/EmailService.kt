@@ -92,6 +92,63 @@ class EmailService(
         )
     }
 
+    fun sendEmailChangeVerification(
+        email: String,
+        username: String,
+        userId: UserId,
+        token: String,
+    ) {
+        logger.info("Sending email change verification to user $userId")
+
+        val verificationUrl =
+            UriComponentsBuilder
+                .fromUriString("$baseUrl/api/auth/verify")
+                .queryParam("token", token)
+                .build()
+                .toUriString()
+
+        val htmlContent =
+            templateService.processTemplate(
+                templateName = "emails/change-email-verification",
+                variables =
+                    mapOf(
+                        "username" to username,
+                        "verificationUrl" to verificationUrl,
+                    ),
+            )
+
+        sendHtmlEmail(
+            to = email,
+            subject = "Confirm your new email address",
+            htmlContent = htmlContent,
+        )
+    }
+
+    fun sendEmailChangedNotice(
+        email: String,
+        username: String,
+        userId: UserId,
+        newEmail: String,
+    ) {
+        logger.info("Sending email changed notice to user $userId")
+
+        val htmlContent =
+            templateService.processTemplate(
+                templateName = "emails/email-changed-notice",
+                variables =
+                    mapOf(
+                        "username" to username,
+                        "newEmail" to newEmail,
+                    ),
+            )
+
+        sendHtmlEmail(
+            to = email,
+            subject = "Your TabMates email address was changed",
+            htmlContent = htmlContent,
+        )
+    }
+
     private fun sendHtmlEmail(
         to: String,
         subject: String,

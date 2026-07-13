@@ -1,6 +1,7 @@
 package de.tabmates.server.user.infra.database.repositories
 
 import de.tabmates.server.user.infra.database.entities.EmailVerificationTokenEntity
+import de.tabmates.server.user.infra.database.entities.EmailVerificationTokenPurpose
 import de.tabmates.server.user.infra.database.entities.RegisteredUserEntity
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
@@ -17,8 +18,11 @@ interface EmailVerificationTokenRepository : JpaRepository<EmailVerificationToke
         """
         UPDATE EmailVerificationTokenEntity e
         SET e.usedAt = CURRENT_TIMESTAMP
-        WHERE e.user = :user AND e.usedAt IS NULL
+        WHERE e.user = :user AND e.purpose = :purpose AND e.usedAt IS NULL
     """,
     )
-    fun invalidateActiveTokensForUser(user: RegisteredUserEntity)
+    fun invalidateActiveTokensForUser(
+        user: RegisteredUserEntity,
+        purpose: EmailVerificationTokenPurpose,
+    )
 }

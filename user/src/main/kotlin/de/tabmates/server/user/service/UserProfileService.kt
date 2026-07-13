@@ -3,11 +3,17 @@ package de.tabmates.server.user.service
 import de.tabmates.server.common.domain.events.user.UserEvent
 import de.tabmates.server.common.domain.type.UserId
 import de.tabmates.server.common.infra.messagequeue.EventPublisher
+import de.tabmates.server.user.domain.exception.EmailNotVerifiedException
+import de.tabmates.server.user.domain.exception.InvalidCredentialsException
+import de.tabmates.server.user.domain.exception.SameEmailException
+import de.tabmates.server.user.domain.exception.UserAlreadyExistsException
 import de.tabmates.server.user.domain.exception.UserNotFoundException
 import de.tabmates.server.user.domain.model.User
+import de.tabmates.server.user.infra.database.entities.EmailVerificationTokenPurpose
 import de.tabmates.server.user.infra.database.mappers.toUser
 import de.tabmates.server.user.infra.database.repositories.AnonymousUserRepository
 import de.tabmates.server.user.infra.database.repositories.RegisteredUserRepository
+import de.tabmates.server.user.infra.security.PasswordEncoder
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -16,6 +22,8 @@ import org.springframework.transaction.annotation.Transactional
 class UserProfileService(
     private val registeredUserRepository: RegisteredUserRepository,
     private val anonymousUserRepository: AnonymousUserRepository,
+    private val emailVerificationService: EmailVerificationService,
+    private val passwordEncoder: PasswordEncoder,
     private val eventPublisher: EventPublisher,
 ) {
     @Transactional
@@ -53,5 +61,53 @@ class UserProfileService(
                 ),
         )
         return savedUser
+    }
+
+    @Transactional
+    fun changeEmail(
+        userId: UserId,
+        newEmail: String,
+        password: String,
+    ) {
+        // Registered users only — anonymous accounts have no email or password
+        val user = registeredUserRepository.findByIdOrNull(userId) ?: throw UserNotFoundException()
+
+        if (!passwordEncoder.matches(password, user.hashedPassword)) {
+            throw InvalidCredentialsException()
+        }
+
+        if (!user.hasVerifiedEmail) {
+            throw EmailNotVerifiedException()
+        }
+
+        val trimmedEmail = newEmail.trim()
+
+        if (trimmedEmail == user.email) {
+            throw SameEmailException()
+        }
+
+        if (registeredUserRepository.findByEmail(trimmedEmail) != null) {
+            throw UserAlreadyExistsException()
+        }
+
+        user.pendingEmail = trimmedEmail
+        registeredUserRepository.save(user)
+
+        val token =
+            emailVerificationService.createVerificationToken(
+                userEntity = user,
+                purpose = EmailVerificationTokenPurpose.EMAIL_CHANGE,
+                pendingEmail = trimmedEmail,
+            )
+
+        eventPublisher.publish(
+            event =
+                UserEvent.RequestEmailChange(
+                    userId = userId,
+                    newEmail = trimmedEmail,
+                    username = user.username,
+                    verificationToken = token.token,
+                ),
+        )
     }
 }

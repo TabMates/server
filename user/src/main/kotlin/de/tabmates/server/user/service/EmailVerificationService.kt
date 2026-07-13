@@ -6,12 +6,15 @@ import de.tabmates.server.common.infra.messagequeue.EventPublisher
 import de.tabmates.server.common.infra.security.TokenGenerator
 import de.tabmates.server.user.domain.exception.EmailVerificationTokenAlreadyUsedException
 import de.tabmates.server.user.domain.exception.EmailVerificationTokenExpiredException
+import de.tabmates.server.user.domain.exception.UserAlreadyExistsException
 import de.tabmates.server.user.domain.exception.UserNotFoundException
 import de.tabmates.server.user.domain.model.EmailVerificationToken
 import de.tabmates.server.user.infra.database.entities.EmailVerificationTokenEntity
+import de.tabmates.server.user.infra.database.entities.EmailVerificationTokenPurpose
 import de.tabmates.server.user.infra.database.entities.RegisteredUserEntity
 import de.tabmates.server.user.infra.database.mappers.toEmailVerificationToken
 import de.tabmates.server.user.infra.database.repositories.EmailVerificationTokenRepository
+import de.tabmates.server.user.infra.database.repositories.RefreshTokenRepository
 import de.tabmates.server.user.infra.database.repositories.RegisteredUserRepository
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.scheduling.annotation.Scheduled
@@ -24,6 +27,7 @@ import java.time.temporal.ChronoUnit
 class EmailVerificationService(
     private val emailVerificationTokenRepository: EmailVerificationTokenRepository,
     private val registeredUserRepository: RegisteredUserRepository,
+    private val refreshTokenRepository: RefreshTokenRepository,
     private val eventPublisher: EventPublisher,
     @param:Value("\${tabmates.email.verification.expiry-hours}") private val expiryHours: Long,
 ) {
@@ -57,8 +61,12 @@ class EmailVerificationService(
     }
 
     @Transactional
-    fun createVerificationToken(userEntity: RegisteredUserEntity): EmailVerificationToken {
-        emailVerificationTokenRepository.invalidateActiveTokensForUser(userEntity)
+    fun createVerificationToken(
+        userEntity: RegisteredUserEntity,
+        purpose: EmailVerificationTokenPurpose = EmailVerificationTokenPurpose.ACCOUNT_VERIFICATION,
+        pendingEmail: String? = null,
+    ): EmailVerificationToken {
+        emailVerificationTokenRepository.invalidateActiveTokensForUser(userEntity, purpose)
 
         val plaintextToken = TokenGenerator.generateSecureToken()
         val hashedToken = TokenGenerator.hashToken(plaintextToken)
@@ -68,6 +76,8 @@ class EmailVerificationService(
                 hashedToken = hashedToken,
                 expiresAt = Instant.now().plus(expiryHours, ChronoUnit.HOURS),
                 user = userEntity,
+                purpose = purpose,
+                pendingEmail = pendingEmail,
             )
 
         return emailVerificationTokenRepository.save(token).toEmailVerificationToken(plaintextToken)
@@ -88,6 +98,13 @@ class EmailVerificationService(
             throw EmailVerificationTokenExpiredException()
         }
 
+        when (verificationToken.purpose) {
+            EmailVerificationTokenPurpose.ACCOUNT_VERIFICATION -> confirmAccountVerification(verificationToken)
+            EmailVerificationTokenPurpose.EMAIL_CHANGE -> confirmEmailChange(verificationToken)
+        }
+    }
+
+    private fun confirmAccountVerification(verificationToken: EmailVerificationTokenEntity) {
         emailVerificationTokenRepository.save(
             verificationToken.apply {
                 usedAt = Instant.now()
@@ -106,6 +123,44 @@ class EmailVerificationService(
                     userId = verificationToken.user.id!!,
                     email = verificationToken.user.email,
                     username = verificationToken.user.username,
+                ),
+        )
+    }
+
+    private fun confirmEmailChange(verificationToken: EmailVerificationTokenEntity) {
+        val newEmail =
+            verificationToken.pendingEmail
+                ?: throw InvalidTokenException("Email verification token is invalid")
+
+        // Another account may have claimed the address since the change was requested
+        if (registeredUserRepository.findByEmail(newEmail) != null) {
+            throw UserAlreadyExistsException()
+        }
+
+        emailVerificationTokenRepository.save(
+            verificationToken.apply {
+                usedAt = Instant.now()
+            },
+        )
+
+        val user = verificationToken.user
+        val oldEmail = user.email
+        registeredUserRepository.save(
+            user.apply {
+                this.email = newEmail
+                this.pendingEmail = null
+            },
+        )
+
+        refreshTokenRepository.deleteByUserId(user.id!!)
+
+        eventPublisher.publish(
+            event =
+                UserEvent.EmailUpdated(
+                    userId = user.id!!,
+                    oldEmail = oldEmail,
+                    newEmail = newEmail,
+                    username = user.username,
                 ),
         )
     }
