@@ -26,6 +26,14 @@ sealed class TabEntry {
     abstract val description: String
     abstract val amount: BigDecimal
     abstract val currency: Currency
+
+    /**
+     * Exchange rate locked in when the entry was created (or its currency last changed):
+     * units of the group's default currency per 1 unit of [currency]. Captured by the client at
+     * save time and stored verbatim. Null when the entry is in the group's own currency, no rate
+     * was available at creation, or the row predates the feature — clients fall back to live rates.
+     */
+    abstract val exchangeRate: BigDecimal?
     abstract val entryType: EntryType
     abstract val entryDate: LocalDate
     abstract val createdAt: Instant
@@ -50,6 +58,7 @@ sealed class TabEntry {
         override val description: String,
         override val amount: BigDecimal,
         override val currency: Currency,
+        override val exchangeRate: BigDecimal? = null,
         val splits: List<TabEntrySplit>,
         override val entryDate: LocalDate,
         override val createdAt: Instant,
@@ -75,6 +84,7 @@ sealed class TabEntry {
         override val description: String,
         override val amount: BigDecimal,
         override val currency: Currency,
+        override val exchangeRate: BigDecimal? = null,
         val splits: List<TabEntrySplit>,
         override val entryDate: LocalDate,
         override val createdAt: Instant,
@@ -101,6 +111,7 @@ sealed class TabEntry {
         override val description: String,
         override val amount: BigDecimal,
         override val currency: Currency,
+        override val exchangeRate: BigDecimal? = null,
         val receivedBy: GroupParticipant,
         override val entryDate: LocalDate,
         override val createdAt: Instant,

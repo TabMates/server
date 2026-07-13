@@ -44,6 +44,11 @@ sealed class NewTabEntryDto {
         override val description: String,
         override val amount: BigDecimal,
         override val currency: Currency,
+        /**
+         * Rate the client displayed when the expense was saved (group default currency per
+         * 1 unit of [currency]). Optional: older clients omit it, same-currency expenses send null.
+         */
+        val exchangeRate: BigDecimal? = null,
         override val entryDate: LocalDate,
         val splits: List<NewTabEntrySplitDto>,
     ) : NewTabEntryDto()
@@ -56,6 +61,8 @@ sealed class NewTabEntryDto {
         override val description: String,
         override val amount: BigDecimal,
         override val currency: Currency,
+        /** See [Expense.exchangeRate]. */
+        val exchangeRate: BigDecimal? = null,
         override val entryDate: LocalDate,
         val splits: List<NewTabEntrySplitDto>,
     ) : NewTabEntryDto()
@@ -68,6 +75,8 @@ sealed class NewTabEntryDto {
         override val description: String,
         override val amount: BigDecimal,
         override val currency: Currency,
+        /** See [Expense.exchangeRate]. */
+        val exchangeRate: BigDecimal? = null,
         override val entryDate: LocalDate,
         /** The user ID of the participant who received the money. */
         val receivedByUserId: UserId,

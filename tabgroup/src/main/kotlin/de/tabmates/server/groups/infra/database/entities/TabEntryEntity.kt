@@ -75,6 +75,14 @@ class TabEntryEntity(
     @Convert(converter = CurrencyConverter::class)
     var currency: Currency,
     /**
+     * Exchange rate locked in when the entry was created (or its currency last changed):
+     * units of the group's default currency per 1 unit of [currency]. Null when the entry is in
+     * the group's own currency, no rate was available at creation, or the row predates the
+     * feature and hasn't been backfilled — clients then fall back to live rates.
+     */
+    @Column(name = "exchange_rate", nullable = true, precision = 19, scale = 8)
+    var exchangeRate: BigDecimal? = null,
+    /**
      * Whether this entry represents an expense (money flowing out) or an income (money flowing in).
      */
     @Column(name = "entry_type", nullable = false, length = 12)

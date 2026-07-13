@@ -1,5 +1,6 @@
 package de.tabmates.server.groups.service
 
+import de.tabmates.server.groups.api.dto.TabEntryDto
 import de.tabmates.server.groups.infra.database.entities.GroupEntity
 import de.tabmates.server.groups.infra.database.entities.GroupParticipantEntity
 import de.tabmates.server.groups.infra.database.entities.TabEntryEntity
@@ -106,6 +107,24 @@ class SyncServiceTest {
         verify(exactly = 1) { tabEntryRepository.findByUserGroupsModifiedAfter(userId, since) }
         verify(exactly = 0) { tabEntryRepository.findAllByUserGroups(any()) }
         verify(exactly = 0) { groupRepository.findAllByUserId(any()) }
+    }
+
+    @Test
+    fun `exchangeRate round-trips into the sync response DTO`() {
+        val foreignEntry =
+            entry().apply {
+                currency = Currency.getInstance("USD")
+                exchangeRate = BigDecimal("0.92345678")
+            }
+        every { groupRepository.findAllByUserId(userId) } returns listOf(group())
+        every { groupRepository.findAllGroupIdsByUserId(userId) } returns listOf(groupId)
+        every { tabEntryRepository.findLatestTabEntryByGroupIds(setOf(groupId)) } returns listOf(foreignEntry)
+        every { tabEntryRepository.findAllByUserGroups(userId) } returns listOf(foreignEntry)
+
+        val result = service.sync(userId, since = null)
+
+        val dto = result.tabEntries.single() as TabEntryDto.Expense
+        assertEquals(0, BigDecimal("0.92345678").compareTo(dto.exchangeRate))
     }
 
     @Test
