@@ -37,6 +37,16 @@ class GroupParticipantService(
     }
 
     @Transactional
+    fun updateParticipantEmail(
+        userId: UserId,
+        newEmail: String,
+    ) {
+        val entity = groupParticipantRepository.findByIdOrNull(userId) ?: return
+        entity.email = newEmail
+        groupParticipantRepository.save(entity)
+    }
+
+    @Transactional
     fun updateParticipantOnMigration(
         userId: UserId,
         email: String,

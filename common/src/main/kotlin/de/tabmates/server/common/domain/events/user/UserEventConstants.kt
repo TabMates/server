@@ -10,4 +10,6 @@ object UserEventConstants {
     const val USER_ANONYMOUS_CREATED = "user.anonymous_created"
     const val USER_USERNAME_UPDATED = "user.username_updated"
     const val USER_ANONYMOUS_TO_REGISTERED_MIGRATED = "user.anonymous_to_registered_migrated"
+    const val USER_REQUEST_EMAIL_CHANGE = "user.request_email_change"
+    const val USER_EMAIL_UPDATED = "user.email_updated"
 }

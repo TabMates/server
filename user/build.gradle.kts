@@ -18,4 +18,6 @@ dependencies {
     runtimeOnly(libs.jwt.jackson)
 
     runtimeOnly(libs.postgresql)
+
+    testImplementation(libs.mockk.test)
 }

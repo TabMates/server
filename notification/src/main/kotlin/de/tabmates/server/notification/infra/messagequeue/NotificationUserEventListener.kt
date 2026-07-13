@@ -53,6 +53,24 @@ class NotificationUserEventListener(
                 )
             }
 
+            is UserEvent.RequestEmailChange -> {
+                emailService.sendEmailChangeVerification(
+                    email = event.newEmail,
+                    username = event.username,
+                    userId = event.userId,
+                    token = event.verificationToken,
+                )
+            }
+
+            is UserEvent.EmailUpdated -> {
+                emailService.sendEmailChangedNotice(
+                    email = event.oldEmail,
+                    username = event.username,
+                    userId = event.userId,
+                    newEmail = event.newEmail,
+                )
+            }
+
             is UserEvent.Verified,
             is UserEvent.AnonymousUserCreated,
             is UserEvent.UsernameUpdated,

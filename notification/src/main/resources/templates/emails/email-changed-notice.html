@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{emails/layout :: layout(~{::content}, 'Your TabMates email address was changed')}">
+<body>
+<td th:fragment="content"
+    style="padding:36px 40px; color:#4a3526; font-size:16px; line-height:1.6; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+    <h1 style="margin:0 0 20px 0; color:#612000; font-size:24px; font-weight:bold;">
+        Your email address was changed, <span th:text="${username}">User</span>
+    </h1>
+
+    <p style="margin:0 0 16px 0;">
+        The email address on your TabMates account was changed to
+        <strong th:text="${newEmail}">new@example.com</strong>.
+    </p>
+
+    <p style="margin:0 0 16px 0;">This address no longer receives messages for your account, and all devices have been signed out.</p>
+
+    <div style="margin-top:32px; padding-top:20px; border-top:1px solid #e8dcc4; color:#6b5d4f; font-size:14px;">
+        <p style="margin:0 0 8px 0;"><strong style="color:#612000;">Didn't request this?</strong></p>
+        <p style="margin:0;">If you did not make this change, your account may be compromised. Please reset your password immediately using the "Forgot password" option with your new email address, or contact support if you no longer have access.</p>
+    </div>
+</td>
+</body>
+</html>

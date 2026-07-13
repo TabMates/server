@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{emails/layout :: layout(~{::content}, 'Confirm your new TabMates email address')}">
+<body>
+<td th:fragment="content"
+    style="padding:36px 40px; color:#4a3526; font-size:16px; line-height:1.6; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+    <h1 style="margin:0 0 20px 0; color:#612000; font-size:24px; font-weight:bold;">
+        Confirm your new email address, <span th:text="${username}">User</span>
+    </h1>
+
+    <p style="margin:0 0 16px 0;">A change of the email address on your TabMates account to this address was requested.</p>
+
+    <p style="margin:0 0 24px 0;">To confirm the change, please click the button below. Your account will keep its current email address until you confirm:</p>
+
+    <!-- Bulletproof CTA button -->
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:8px auto 8px auto;">
+        <tr>
+            <td align="center" bgcolor="#d2762a" style="border-radius:8px;">
+                <a th:href="${verificationUrl}" href="#"
+                   style="display:inline-block; padding:14px 32px; color:#ffffff; font-size:16px; font-weight:bold; text-decoration:none; border-radius:8px;">
+                    Confirm New Email
+                </a>
+            </td>
+        </tr>
+    </table>
+
+    <div style="margin-top:32px; padding-top:20px; border-top:1px solid #e8dcc4; color:#6b5d4f; font-size:14px;">
+        <p style="margin:0 0 16px 0;">This confirmation link will expire in <strong>24 hours</strong> for security reasons. If it expires, you can request the change again from your account settings.</p>
+
+        <p style="margin:0 0 16px 0;">After confirming, you will be signed out on all devices and need to log in again with your new email address.</p>
+
+        <p style="margin:0;">If you didn't request this change, you can safely ignore this email — your account's email address will not be changed.</p>
+    </div>
+</td>
+</body>
+</html>

@@ -54,6 +54,13 @@ class TabGroupUserEventListener(
                 )
             }
 
+            is UserEvent.EmailUpdated -> {
+                groupParticipantService.updateParticipantEmail(
+                    userId = event.userId,
+                    newEmail = event.newEmail,
+                )
+            }
+
             else -> {
                 Unit
             }

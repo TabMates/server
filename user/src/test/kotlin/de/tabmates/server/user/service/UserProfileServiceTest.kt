@@ -1,0 +1,178 @@
+package de.tabmates.server.user.service
+
+import de.tabmates.server.common.domain.events.user.UserEvent
+import de.tabmates.server.common.infra.messagequeue.EventPublisher
+import de.tabmates.server.user.domain.exception.EmailNotVerifiedException
+import de.tabmates.server.user.domain.exception.InvalidCredentialsException
+import de.tabmates.server.user.domain.exception.SameEmailException
+import de.tabmates.server.user.domain.exception.UserAlreadyExistsException
+import de.tabmates.server.user.domain.exception.UserNotFoundException
+import de.tabmates.server.user.domain.model.EmailVerificationToken
+import de.tabmates.server.user.domain.model.User
+import de.tabmates.server.user.domain.model.UserType
+import de.tabmates.server.user.infra.database.entities.EmailVerificationTokenPurpose
+import de.tabmates.server.user.infra.database.entities.RegisteredUserEntity
+import de.tabmates.server.user.infra.database.repositories.AnonymousUserRepository
+import de.tabmates.server.user.infra.database.repositories.RegisteredUserRepository
+import de.tabmates.server.user.infra.security.PasswordEncoder
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import java.time.Instant
+import java.util.Optional
+import java.util.UUID
+import kotlin.test.assertEquals
+
+class UserProfileServiceTest {
+    private val registeredUserRepository = mockk<RegisteredUserRepository>(relaxed = true)
+    private val anonymousUserRepository = mockk<AnonymousUserRepository>(relaxed = true)
+    private val emailVerificationService = mockk<EmailVerificationService>(relaxed = true)
+    private val passwordEncoder = mockk<PasswordEncoder>(relaxed = true)
+    private val eventPublisher = mockk<EventPublisher>(relaxed = true)
+
+    private val service =
+        UserProfileService(
+            registeredUserRepository = registeredUserRepository,
+            anonymousUserRepository = anonymousUserRepository,
+            emailVerificationService = emailVerificationService,
+            passwordEncoder = passwordEncoder,
+            eventPublisher = eventPublisher,
+        )
+
+    private val userId = UUID.randomUUID()
+
+    init {
+        every { registeredUserRepository.save(any()) } returnsArgument 0
+    }
+
+    private fun registeredUser(hasVerifiedEmail: Boolean = true) =
+        RegisteredUserEntity(
+            id = userId,
+            email = "old@example.com",
+            username = "alice",
+            hashedPassword = "hashed",
+            hasVerifiedEmail = hasVerifiedEmail,
+        )
+
+    private fun verificationToken(user: RegisteredUserEntity) =
+        EmailVerificationToken(
+            id = 1L,
+            token = "plaintext-token",
+            hashedToken = "hashed-token",
+            user =
+                User(
+                    id = user.id!!,
+                    username = user.username,
+                    email = user.email,
+                    hasVerifiedEmail = user.hasVerifiedEmail,
+                    userType = UserType.REGISTERED,
+                    lastSignedInAt = Instant.now(),
+                ),
+        )
+
+    @Test
+    fun `changeEmail throws when user does not exist`() {
+        every { registeredUserRepository.findById(userId) } returns Optional.empty()
+
+        assertThrows<UserNotFoundException> {
+            service.changeEmail(userId = userId, newEmail = "new@example.com", password = "pw")
+        }
+    }
+
+    @Test
+    fun `changeEmail rejects wrong password without saving or publishing`() {
+        val user = registeredUser()
+        every { registeredUserRepository.findById(userId) } returns Optional.of(user)
+        every { passwordEncoder.matches("wrong", "hashed") } returns false
+
+        assertThrows<InvalidCredentialsException> {
+            service.changeEmail(userId = userId, newEmail = "new@example.com", password = "wrong")
+        }
+
+        verify(exactly = 0) { registeredUserRepository.save(any()) }
+        verify(exactly = 0) { eventPublisher.publish(any()) }
+    }
+
+    @Test
+    fun `changeEmail rejects users without a verified email`() {
+        val user = registeredUser(hasVerifiedEmail = false)
+        every { registeredUserRepository.findById(userId) } returns Optional.of(user)
+        every { passwordEncoder.matches("pw", "hashed") } returns true
+
+        assertThrows<EmailNotVerifiedException> {
+            service.changeEmail(userId = userId, newEmail = "new@example.com", password = "pw")
+        }
+    }
+
+    @Test
+    fun `changeEmail rejects the current email as new email`() {
+        val user = registeredUser()
+        every { registeredUserRepository.findById(userId) } returns Optional.of(user)
+        every { passwordEncoder.matches("pw", "hashed") } returns true
+
+        assertThrows<SameEmailException> {
+            service.changeEmail(userId = userId, newEmail = " old@example.com ", password = "pw")
+        }
+    }
+
+    @Test
+    fun `changeEmail rejects an email already taken by another account`() {
+        val user = registeredUser()
+        every { registeredUserRepository.findById(userId) } returns Optional.of(user)
+        every { passwordEncoder.matches("pw", "hashed") } returns true
+        every { registeredUserRepository.findByEmail("new@example.com") } returns
+            RegisteredUserEntity(
+                id = UUID.randomUUID(),
+                email = "new@example.com",
+                username = "bob",
+                hashedPassword = "other",
+            )
+
+        assertThrows<UserAlreadyExistsException> {
+            service.changeEmail(userId = userId, newEmail = "new@example.com", password = "pw")
+        }
+
+        verify(exactly = 0) { registeredUserRepository.save(any()) }
+        verify(exactly = 0) { eventPublisher.publish(any()) }
+    }
+
+    @Test
+    fun `changeEmail stores pending email, creates change token and publishes event`() {
+        val user = registeredUser()
+        every { registeredUserRepository.findById(userId) } returns Optional.of(user)
+        every { passwordEncoder.matches("pw", "hashed") } returns true
+        every { registeredUserRepository.findByEmail("new@example.com") } returns null
+        every {
+            emailVerificationService.createVerificationToken(
+                userEntity = user,
+                purpose = EmailVerificationTokenPurpose.EMAIL_CHANGE,
+                pendingEmail = "new@example.com",
+            )
+        } returns verificationToken(user)
+
+        service.changeEmail(userId = userId, newEmail = " new@example.com ", password = "pw")
+
+        assertEquals("new@example.com", user.pendingEmail)
+        assertEquals("old@example.com", user.email)
+        verify(exactly = 1) { registeredUserRepository.save(user) }
+        verify(exactly = 1) {
+            emailVerificationService.createVerificationToken(
+                userEntity = user,
+                purpose = EmailVerificationTokenPurpose.EMAIL_CHANGE,
+                pendingEmail = "new@example.com",
+            )
+        }
+        verify(exactly = 1) {
+            eventPublisher.publish(
+                UserEvent.RequestEmailChange(
+                    userId = userId,
+                    newEmail = "new@example.com",
+                    username = "alice",
+                    verificationToken = "plaintext-token",
+                ),
+            )
+        }
+    }
+}

@@ -40,6 +40,7 @@ class SecurityConfig {
                     .requestMatchers(
                         "/api/auth/change-password",
                         "/api/auth/change-username",
+                        "/api/auth/change-email",
                         "/api/auth/migrate-to-registered",
                     ).authenticated()
                     .requestMatchers("/api/auth/**")
