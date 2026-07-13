@@ -27,6 +27,7 @@ import java.util.Currency
 import java.util.Optional
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /**
  * Regression coverage for the tab-entry update path. Updates flow in over the WebSocket
@@ -125,6 +126,44 @@ class TabEntryUpdateServiceTest {
         // Must invalidate the cached first-page list, otherwise the cold-start GET returns a stale
         // list and the client reconciliation drops the edit.
         verify(exactly = 1) { applicationEventPublisher.publishEvent(TabEntriesChangedEvent(groupId)) }
+    }
+
+    @Test
+    fun `update writes exchangeRate as full replacement`() {
+        val entry = expenseEntity().apply { exchangeRate = BigDecimal("1.08000000") }
+        every { tabEntryRepository.findById(entryId) } returns Optional.of(entry)
+        every { groupParticipantRepository.findById(creatorId) } returns Optional.of(creator)
+        every { groupRepository.findGroupById(groupId, creatorId) } returns group()
+        every { tabEntryRepository.save(any()) } answers { firstArg() }
+        every { tabEntryHistoryRepository.save(any()) } answers { firstArg() }
+
+        service.updateExpense(
+            tabEntryId = entryId,
+            modifiedByUserId = creatorId,
+            exchangeRate = BigDecimal("0.92"),
+        )
+
+        assertEquals(0, BigDecimal("0.92").compareTo(entry.exchangeRate))
+    }
+
+    @Test
+    fun `update without exchangeRate clears a previously locked rate`() {
+        // Null is meaningful (entry moved back to the group's own currency), so the update path
+        // must not treat it as "keep the old value" like the other nullable parameters.
+        val entry = expenseEntity().apply { exchangeRate = BigDecimal("1.08000000") }
+        every { tabEntryRepository.findById(entryId) } returns Optional.of(entry)
+        every { groupParticipantRepository.findById(creatorId) } returns Optional.of(creator)
+        every { groupRepository.findGroupById(groupId, creatorId) } returns group()
+        every { tabEntryRepository.save(any()) } answers { firstArg() }
+        every { tabEntryHistoryRepository.save(any()) } answers { firstArg() }
+
+        service.updateExpense(
+            tabEntryId = entryId,
+            modifiedByUserId = creatorId,
+            title = "still the same expense",
+        )
+
+        assertNull(entry.exchangeRate)
     }
 
     @Test

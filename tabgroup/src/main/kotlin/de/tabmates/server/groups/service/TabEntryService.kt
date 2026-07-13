@@ -66,6 +66,7 @@ class TabEntryService(
         description: String,
         amount: BigDecimal,
         currency: Currency,
+        exchangeRate: BigDecimal? = null,
         entryDate: LocalDate,
         splits: List<TabEntrySplit>,
         tabEntryId: TabEntryId? = null,
@@ -79,6 +80,7 @@ class TabEntryService(
             description,
             amount,
             currency,
+            exchangeRate,
             entryDate,
             splits,
             tabEntryId,
@@ -93,6 +95,7 @@ class TabEntryService(
         description: String,
         amount: BigDecimal,
         currency: Currency,
+        exchangeRate: BigDecimal? = null,
         entryDate: LocalDate,
         splits: List<TabEntrySplit>,
         tabEntryId: TabEntryId? = null,
@@ -106,6 +109,7 @@ class TabEntryService(
             description,
             amount,
             currency,
+            exchangeRate,
             entryDate,
             splits,
             tabEntryId,
@@ -121,6 +125,7 @@ class TabEntryService(
         description: String,
         amount: BigDecimal,
         currency: Currency,
+        exchangeRate: BigDecimal? = null,
         entryDate: LocalDate,
         tabEntryId: TabEntryId? = null,
     ): TabEntry {
@@ -163,6 +168,7 @@ class TabEntryService(
             description = description,
             amount = amount,
             currency = currency.currencyCode,
+            exchangeRate = exchangeRate,
             entryType = EntryType.SETTLEMENT.toEntryTypeDatabase().name,
             entryDate = entryDate,
             groupId = groupId,
@@ -188,6 +194,11 @@ class TabEntryService(
         return savedTabEntry.toTabEntry()
     }
 
+    /**
+     * Unlike the other nullable parameters (null = leave unchanged), [exchangeRate] is always
+     * written: the client owns the keep-vs-re-snapshot decision and sends the full value on every
+     * update, and null is itself meaningful (entry switched back to the group's own currency).
+     */
     @Transactional
     fun updateExpense(
         tabEntryId: TabEntryId,
@@ -197,6 +208,7 @@ class TabEntryService(
         description: String? = null,
         amount: BigDecimal? = null,
         currency: Currency? = null,
+        exchangeRate: BigDecimal? = null,
         entryDate: LocalDate? = null,
         splits: List<TabEntrySplit>? = null,
     ): TabEntry =
@@ -209,10 +221,12 @@ class TabEntryService(
             description,
             amount,
             currency,
+            exchangeRate,
             entryDate,
             splits,
         )
 
+    /** [exchangeRate] is always written on update — see [updateExpense]. */
     @Transactional
     fun updateIncome(
         tabEntryId: TabEntryId,
@@ -222,6 +236,7 @@ class TabEntryService(
         description: String? = null,
         amount: BigDecimal? = null,
         currency: Currency? = null,
+        exchangeRate: BigDecimal? = null,
         entryDate: LocalDate? = null,
         splits: List<TabEntrySplit>? = null,
     ): TabEntry =
@@ -234,10 +249,12 @@ class TabEntryService(
             description,
             amount,
             currency,
+            exchangeRate,
             entryDate,
             splits,
         )
 
+    /** [exchangeRate] is always written on update — see [updateExpense]. */
     @Transactional
     fun updateSettlement(
         tabEntryId: TabEntryId,
@@ -248,6 +265,7 @@ class TabEntryService(
         description: String? = null,
         amount: BigDecimal? = null,
         currency: Currency? = null,
+        exchangeRate: BigDecimal? = null,
         entryDate: LocalDate? = null,
     ): TabEntry {
         val existingTabEntry =
@@ -291,6 +309,8 @@ class TabEntryService(
         description?.let { existingTabEntry.description = it }
         amount?.let { existingTabEntry.amount = it }
         currency?.let { existingTabEntry.currency = it }
+        // Full replacement, not null-means-keep — see updateSplitEntry.
+        existingTabEntry.exchangeRate = exchangeRate
         entryDate?.let { existingTabEntry.entryDate = it }
 
         paidByUserId?.let { userId ->
@@ -445,6 +465,7 @@ class TabEntryService(
         description: String,
         amount: BigDecimal,
         currency: Currency,
+        exchangeRate: BigDecimal?,
         entryDate: LocalDate,
         splits: List<TabEntrySplit>,
         tabEntryId: TabEntryId?,
@@ -481,6 +502,7 @@ class TabEntryService(
             description = description,
             amount = amount,
             currency = currency.currencyCode,
+            exchangeRate = exchangeRate,
             entryType = entryType.toEntryTypeDatabase().name,
             entryDate = entryDate,
             groupId = groupId,
@@ -530,6 +552,7 @@ class TabEntryService(
         description: String?,
         amount: BigDecimal?,
         currency: Currency?,
+        exchangeRate: BigDecimal?,
         entryDate: LocalDate?,
         splits: List<TabEntrySplit>?,
     ): TabEntry {
@@ -573,6 +596,9 @@ class TabEntryService(
         description?.let { existingTabEntry.description = it }
         amount?.let { existingTabEntry.amount = it }
         currency?.let { existingTabEntry.currency = it }
+        // Full replacement, not null-means-keep: the client owns the keep-vs-re-snapshot decision
+        // and null is meaningful (entry back in the group's own currency).
+        existingTabEntry.exchangeRate = exchangeRate
         entryDate?.let { existingTabEntry.entryDate = it }
 
         paidByUserId?.let { userId ->
@@ -635,6 +661,7 @@ class TabEntryService(
                 description = tabEntry.description,
                 amount = tabEntry.amount,
                 currency = tabEntry.currency,
+                exchangeRate = tabEntry.exchangeRate,
                 entryType = tabEntry.entryType,
                 entryDate = tabEntry.entryDate,
                 paidByUserId = tabEntry.paidByUserId,

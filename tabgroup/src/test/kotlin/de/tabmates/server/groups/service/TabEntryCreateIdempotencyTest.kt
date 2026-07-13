@@ -149,6 +149,7 @@ class TabEntryCreateIdempotencyTest {
                 any(),
                 any(),
                 any(),
+                any(),
             )
         }
     }
@@ -174,6 +175,7 @@ class TabEntryCreateIdempotencyTest {
         assertEquals(entryId, result.id)
         verify(exactly = 0) {
             tabEntryRepository.insertWithId(
+                any(),
                 any(),
                 any(),
                 any(),

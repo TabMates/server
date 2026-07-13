@@ -148,6 +148,7 @@ class TabEntrySettlementServiceTest {
                 description = "",
                 amount = BigDecimal("10.00"),
                 currency = "EUR",
+                exchangeRate = null,
                 entryType = EntryTypeDatabase.SETTLEMENT.name,
                 entryDate = any(),
                 groupId = groupId,
@@ -241,6 +242,7 @@ class TabEntrySettlementServiceTest {
     private fun verifyNoInsert() {
         verify(exactly = 0) {
             tabEntryRepository.insertWithId(
+                any(),
                 any(),
                 any(),
                 any(),

@@ -107,6 +107,12 @@ class TabEntryHistoryEntity(
     @Convert(converter = CurrencyConverter::class)
     var currency: Currency,
     /**
+     * Exchange rate locked in on the entry at this snapshot (group default currency per 1 unit
+     * of [currency]); null when no snapshot rate existed.
+     */
+    @Column(name = "exchange_rate", nullable = true, precision = 19, scale = 8)
+    var exchangeRate: BigDecimal? = null,
+    /**
      * Whether this snapshot represents an expense or an income entry.
      */
     @Column(name = "entry_type", nullable = false, length = 12)

@@ -73,6 +73,7 @@ fun TabEntryEntity.toTabEntry(): TabEntry {
                 description = description,
                 amount = amount,
                 currency = currency,
+                exchangeRate = exchangeRate,
                 splits = splits.map { it.toTabEntrySplit() },
                 entryDate = entryDate,
                 createdAt = createdAt,
@@ -94,6 +95,7 @@ fun TabEntryEntity.toTabEntry(): TabEntry {
                 description = description,
                 amount = amount,
                 currency = currency,
+                exchangeRate = exchangeRate,
                 splits = splits.map { it.toTabEntrySplit() },
                 entryDate = entryDate,
                 createdAt = createdAt,
@@ -115,6 +117,7 @@ fun TabEntryEntity.toTabEntry(): TabEntry {
                 description = description,
                 amount = amount,
                 currency = currency,
+                exchangeRate = exchangeRate,
                 receivedBy =
                     checkNotNull(receivedBy) { "SETTLEMENT entity $id is missing receivedBy" }
                         .toGroupParticipant(),
@@ -203,6 +206,7 @@ fun TabEntryHistoryEntity.toTabEntryHistory(
                     description = description,
                     amount = amount,
                     currency = currency,
+                    exchangeRate = exchangeRate,
                     splits = splits,
                     entryDate = entryDate,
                     createdAt = originalCreatedAt,
@@ -224,6 +228,7 @@ fun TabEntryHistoryEntity.toTabEntryHistory(
                     description = description,
                     amount = amount,
                     currency = currency,
+                    exchangeRate = exchangeRate,
                     splits = splits,
                     entryDate = entryDate,
                     createdAt = originalCreatedAt,
@@ -245,6 +250,7 @@ fun TabEntryHistoryEntity.toTabEntryHistory(
                     description = description,
                     amount = amount,
                     currency = currency,
+                    exchangeRate = exchangeRate,
                     receivedBy =
                         checkNotNull(receivedBy) {
                             "SETTLEMENT history entry $id is missing receivedBy"

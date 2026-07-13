@@ -33,6 +33,12 @@ sealed class TabEntryDto {
     abstract val description: String
     abstract val amount: BigDecimal
     abstract val currency: Currency
+
+    /**
+     * Exchange rate locked in at creation (group default currency per 1 unit of [currency]),
+     * or null when no snapshot exists — clients then convert with live rates.
+     */
+    abstract val exchangeRate: BigDecimal?
     abstract val entryDate: LocalDate
     abstract val createdAt: Instant
     abstract val lastModifiedAt: Instant
@@ -52,6 +58,7 @@ sealed class TabEntryDto {
         override val description: String,
         override val amount: BigDecimal,
         override val currency: Currency,
+        override val exchangeRate: BigDecimal? = null,
         val splits: List<TabEntrySplitDto>,
         override val entryDate: LocalDate,
         override val createdAt: Instant,
@@ -71,6 +78,7 @@ sealed class TabEntryDto {
         override val description: String,
         override val amount: BigDecimal,
         override val currency: Currency,
+        override val exchangeRate: BigDecimal? = null,
         val splits: List<TabEntrySplitDto>,
         override val entryDate: LocalDate,
         override val createdAt: Instant,
@@ -90,6 +98,7 @@ sealed class TabEntryDto {
         override val description: String,
         override val amount: BigDecimal,
         override val currency: Currency,
+        override val exchangeRate: BigDecimal? = null,
         /** The participant who received the money. Always non-null for settlements. */
         val receivedBy: GroupParticipantDto,
         override val entryDate: LocalDate,
