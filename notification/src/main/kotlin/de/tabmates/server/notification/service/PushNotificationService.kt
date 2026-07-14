@@ -1,7 +1,7 @@
 package de.tabmates.server.notification.service
 
+import de.tabmates.server.common.domain.events.tabgroup.TabGroupEvent
 import de.tabmates.server.common.domain.exception.UnauthorizedException
-import de.tabmates.server.common.domain.type.GroupId
 import de.tabmates.server.common.domain.type.UserId
 import de.tabmates.server.notification.domain.exception.InvalidDeviceTokenException
 import de.tabmates.server.notification.domain.model.DeviceToken
@@ -10,6 +10,8 @@ import de.tabmates.server.notification.infra.database.entities.DeviceTokenEntity
 import de.tabmates.server.notification.infra.database.mappers.toDeviceToken
 import de.tabmates.server.notification.infra.database.mappers.toPlatformEntity
 import de.tabmates.server.notification.infra.database.repositories.DeviceTokenRepository
+import de.tabmates.server.notification.infra.deeplink.DeepLinkBuilder
+import de.tabmates.server.notification.infra.i18n.PushContentRenderer
 import de.tabmates.server.notification.infra.pushnotification.FirebasePushNotificationService
 import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Scheduled
@@ -23,6 +25,8 @@ import java.util.concurrent.ConcurrentSkipListMap
 class PushNotificationService(
     private val deviceTokenRepository: DeviceTokenRepository,
     private val firebasePushNotificationService: FirebasePushNotificationService,
+    private val pushContentRenderer: PushContentRenderer,
+    private val deepLinkBuilder: DeepLinkBuilder,
 ) {
     private val retryQueue = ConcurrentSkipListMap<Long, MutableList<RetryData>>()
     private val logger = LoggerFactory.getLogger(PushNotificationService::class.java)
@@ -32,6 +36,7 @@ class PushNotificationService(
         userId: UserId,
         token: String,
         platform: DeviceToken.Platform,
+        locale: String,
     ): DeviceToken {
         val trimmedToken = token.trim()
         val existing = deviceTokenRepository.findByToken(trimmedToken)
@@ -40,11 +45,15 @@ class PushNotificationService(
             throw InvalidDeviceTokenException()
         }
 
+        // Upsert: clients re-register the same token on login and on language change,
+        // so platform and locale must be refreshed alongside the owner.
         val entity =
             if (existing != null) {
                 deviceTokenRepository.save(
                     existing.apply {
                         this.userId = userId
+                        this.platform = platform.toPlatformEntity()
+                        this.locale = locale
                     },
                 )
             } else {
@@ -53,6 +62,7 @@ class PushNotificationService(
                         userId = userId,
                         token = trimmedToken,
                         platform = platform.toPlatformEntity(),
+                        locale = locale,
                     ),
                 )
             }
@@ -77,41 +87,39 @@ class PushNotificationService(
         deviceTokenRepository.deleteByToken(trimmedToken)
     }
 
-    fun sendNewTabEntryNotifications(
-        recipientUserIds: List<UserId>,
-        creatorUserId: UserId,
-        creatorUsername: String,
-        groupId: GroupId,
-    ) {
-        val deviceTokens = deviceTokenRepository.findByUserIdIn(recipientUserIds)
+    fun sendTabGroupEventNotifications(event: TabGroupEvent) {
+        val targets = (event.recipientUserIds - event.actorId).toList()
+        if (targets.isEmpty()) {
+            return
+        }
+
+        val deviceTokens = deviceTokenRepository.findByUserIdIn(targets).map { it.toDeviceToken() }
         if (deviceTokens.isEmpty()) {
-            logger.info("No device tokens found for $recipientUserIds")
+            logger.info("No device tokens found for $targets")
             return
         }
 
-        val recipients =
-            deviceTokens
-                .filter { it.userId != creatorUserId }
-                .map { it.toDeviceToken() }
-        if (recipients.isEmpty()) {
-            logger.info("No device tokens found after removing sender")
-            return
-        }
-
-        val notification =
-            PushNotification(
-                title = "New tab entry from $creatorUsername",
-                recipients = recipients,
-                message = "$creatorUsername added a new tab entry to the group",
-                groupId = groupId,
-                data =
-                    mapOf(
-                        "groupId" to groupId.toString(),
-                        "type" to "new_tab_entry",
+        // One notification per locale group: content is rendered in the device's language,
+        // but the retry unit stays a single PushNotification exactly as before.
+        deviceTokens.groupBy { it.locale }.forEach { (locale, devices) ->
+            val content = pushContentRenderer.render(event, PushContentRenderer.resolveLocale(locale))
+            sendWithRetry(
+                notification =
+                    PushNotification(
+                        title = content.title,
+                        message = content.body,
+                        recipients = devices,
+                        groupId = event.groupId,
+                        channelId = content.channelId,
+                        data =
+                            mapOf(
+                                "deepLink" to deepLinkBuilder.groupDeepLink(event.groupId),
+                                "groupId" to event.groupId.toString(),
+                                "type" to content.type,
+                            ),
                     ),
             )
-
-        sendWithRetry(notification = notification)
+        }
     }
 
     private fun sendWithRetry(

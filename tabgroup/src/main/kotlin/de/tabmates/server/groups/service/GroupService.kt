@@ -1,8 +1,10 @@
 package de.tabmates.server.groups.service
 
+import de.tabmates.server.common.domain.events.tabgroup.TabGroupEvent
 import de.tabmates.server.common.domain.exception.ForbiddenException
 import de.tabmates.server.common.domain.type.GroupId
 import de.tabmates.server.common.domain.type.UserId
+import de.tabmates.server.common.infra.messagequeue.EventPublisher
 import de.tabmates.server.common.infra.security.TokenGenerator
 import de.tabmates.server.groups.api.dto.GroupInvitePreviewDto
 import de.tabmates.server.groups.api.dto.TabEntryDto
@@ -46,6 +48,7 @@ class GroupService(
     private val tabEntryRepository: TabEntryRepository,
     private val placeholderClaimService: PlaceholderClaimService,
     private val applicationEventPublisher: ApplicationEventPublisher,
+    private val eventPublisher: EventPublisher,
 ) {
     // Same reasoning as findGroupsByUser: keep the lazy mapping inside a session rather than
     // relying on Open-Session-In-View.
@@ -159,7 +162,7 @@ class GroupService(
             throw ForbiddenException()
         }
 
-        return addParticipantsToGroupInternal(group, groupId, userIds)
+        return addParticipantsToGroupInternal(group, groupId, userIds, actorId = requestedUserId)
     }
 
     @Transactional
@@ -188,7 +191,15 @@ class GroupService(
             }
         groupParticipantRepository.saveAll(newUsers)
 
-        return addParticipantsToGroupInternal(group, groupId, newUsers.map { it.userId }.toSet())
+        return addParticipantsToGroupInternal(
+            group,
+            groupId,
+            newUsers
+                .map {
+                    it.userId
+                }.toSet(),
+            actorId = requestedUserId,
+        )
     }
 
     @Transactional
@@ -275,7 +286,8 @@ class GroupService(
             )
         }
 
-        val updatedGroup = addParticipantsToGroupInternal(group, group.id!!, setOf(requestedUserId))
+        val updatedGroup =
+            addParticipantsToGroupInternal(group, group.id!!, setOf(requestedUserId), actorId = requestedUserId)
 
         if (claimPlaceholderUserId != null) {
             applicationEventPublisher.publishEvent(
@@ -341,12 +353,21 @@ class GroupService(
         group: GroupEntity,
         groupId: GroupId,
         userIds: Set<UserId>,
+        actorId: UserId,
     ): Group {
         val users =
             userIds.map { userId ->
                 groupParticipantRepository.findByIdOrNull(userId)
                     ?: throw GroupParticipantNotFoundException(userId)
             }
+
+        // Snapshot before the mutation below: the members who should be told about the join.
+        // In the self-join case this naturally excludes the joiner.
+        val preAddParticipantIds = group.participants.map { it.userId }.toSet()
+        val actor =
+            users.firstOrNull { it.userId == actorId }
+                ?: groupParticipantRepository.findByIdOrNull(actorId)
+                ?: throw GroupParticipantNotFoundException(actorId)
 
         val lastTabEntry = lastTabEntryForGroup(groupId)
         val updatedGroup =
@@ -365,6 +386,18 @@ class GroupService(
                 groupId = groupId,
                 userIds = userIds,
             ),
+        )
+        eventPublisher.publish(
+            event =
+                TabGroupEvent.ParticipantsJoined(
+                    groupId = groupId,
+                    groupName = group.title,
+                    actorId = actorId,
+                    actorUsername = actor.username,
+                    joinedUserIds = userIds,
+                    joinedUsernames = users.map { it.username },
+                    recipientUserIds = preAddParticipantIds,
+                ),
         )
 
         return updatedGroup

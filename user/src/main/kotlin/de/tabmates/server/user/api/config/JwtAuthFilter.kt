@@ -15,7 +15,7 @@ class JwtAuthFilter(
     private val jwtService: JwtService,
 ) : OncePerRequestFilter() {
     companion object {
-        private const val WS_HANDSHAKE_PATH = "/ws/group"
+        private val WS_HANDSHAKE_PATHS = setOf("/ws/group", "/api/notifications/stream")
     }
 
     override fun doFilterInternal(
@@ -28,7 +28,7 @@ class JwtAuthFilter(
         val authHeader =
             request.getHeader(HttpHeaders.AUTHORIZATION)
                 ?: request
-                    .takeIf { it.requestURI == WS_HANDSHAKE_PATH }
+                    .takeIf { it.requestURI in WS_HANDSHAKE_PATHS }
                     ?.getParameter("access_token")
                     ?.let { "Bearer $it" }
         if (authHeader != null && authHeader.startsWith("Bearer ")) {

@@ -57,6 +57,16 @@ class JwtAuthFilterTest {
     }
 
     @Test
+    fun `valid access_token query parameter authenticates on the notification stream handshake path`() {
+        val request = MockHttpServletRequest("GET", "/api/notifications/stream")
+        request.addParameter("access_token", token)
+
+        run(request)
+
+        assertEquals(userId, authenticatedUserId)
+    }
+
+    @Test
     fun `access_token query parameter is ignored outside the websocket handshake path`() {
         val request = MockHttpServletRequest("GET", "/api/groups")
         request.addParameter("access_token", token)

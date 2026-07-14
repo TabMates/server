@@ -15,6 +15,9 @@ dependencies {
     implementation(libs.spring.boot.starter.thymeleaf)
     implementation(libs.spring.boot.starter.validation)
     implementation(libs.spring.boot.starter.web)
+    implementation(libs.spring.boot.starter.websocket)
 
     runtimeOnly(libs.postgresql)
+
+    testImplementation(libs.mockk.test)
 }

@@ -141,8 +141,9 @@ class TabEntryService(
         val creator =
             groupParticipantRepository.findByIdOrNull(creatorId)
                 ?: throw GroupParticipantNotFoundException(creatorId)
-        groupParticipantRepository.findByIdOrNull(paidByUserId)
-            ?: throw GroupParticipantNotFoundException(paidByUserId)
+        val payer =
+            groupParticipantRepository.findByIdOrNull(paidByUserId)
+                ?: throw GroupParticipantNotFoundException(paidByUserId)
 
         if (paidByUserId == receivedByUserId) {
             throw InvalidTabEntryException("SETTLEMENT paidByUserId and receivedByUserId must be different")
@@ -159,8 +160,9 @@ class TabEntryService(
         }
 
         val newTabEntryId = tabEntryId ?: UUID.randomUUID()
-        groupParticipantRepository.findByIdOrNull(receivedByUserId)
-            ?: throw GroupParticipantNotFoundException(receivedByUserId)
+        val receiver =
+            groupParticipantRepository.findByIdOrNull(receivedByUserId)
+                ?: throw GroupParticipantNotFoundException(receivedByUserId)
 
         tabEntryRepository.insertWithId(
             id = newTabEntryId,
@@ -183,11 +185,19 @@ class TabEntryService(
         saveHistory(savedTabEntry, ChangeType.CREATED, creatorId)
         eventPublisher.publish(
             event =
-                TabGroupEvent.NewEntry(
-                    creatorId = creatorId,
-                    creatorUsername = creator.username,
-                    userIdsInGroup = group.participants.map { it.userId }.toSet(),
+                TabGroupEvent.EntryAdded(
+                    tabEntryId = newTabEntryId,
                     groupId = groupId,
+                    groupName = group.title,
+                    entryKind = TabGroupEvent.EntryKind.SETTLEMENT,
+                    entryTitle = title,
+                    amount = amount,
+                    currencyCode = currency.currencyCode,
+                    actorId = creatorId,
+                    actorUsername = creator.username,
+                    payerUsername = payer.username,
+                    payeeUsername = receiver.username,
+                    recipientUserIds = group.participants.map { it.userId }.toSet(),
                 ),
         )
         applicationEventPublisher.publishEvent(TabEntriesChangedEvent(groupId))
@@ -336,6 +346,23 @@ class TabEntryService(
 
         val savedTabEntry = tabEntryRepository.save(existingTabEntry)
         saveHistory(savedTabEntry, ChangeType.UPDATED, modifiedByUserId)
+        eventPublisher.publish(
+            event =
+                TabGroupEvent.EntryUpdated(
+                    tabEntryId = tabEntryId,
+                    groupId = savedTabEntry.groupId,
+                    groupName = group.title,
+                    entryKind = TabGroupEvent.EntryKind.SETTLEMENT,
+                    entryTitle = savedTabEntry.title,
+                    amount = savedTabEntry.amount,
+                    currencyCode = savedTabEntry.currency.currencyCode,
+                    actorId = modifiedByUserId,
+                    actorUsername = modifiedByUser.username,
+                    payerUsername = savedTabEntry.paidBy.username,
+                    payeeUsername = savedTabEntry.receivedBy?.username,
+                    recipientUserIds = group.participants.map { it.userId }.toSet(),
+                ),
+        )
         applicationEventPublisher.publishEvent(TabEntriesChangedEvent(savedTabEntry.groupId))
         return savedTabEntry.toTabEntry()
     }
@@ -356,8 +383,9 @@ class TabEntryService(
         // Verify the user is a member of the group that owns this tab entry.
         // Return TabEntryNotFoundException instead of ForbiddenException to avoid leaking information
         // about the existence of the tab entry.
-        groupRepository.findGroupById(existingTabEntry.groupId, deletedByUserId)
-            ?: throw TabEntryNotFoundException()
+        val group =
+            groupRepository.findGroupById(existingTabEntry.groupId, deletedByUserId)
+                ?: throw TabEntryNotFoundException()
 
         val deletedByUser =
             groupParticipantRepository.findByIdOrNull(deletedByUserId)
@@ -380,6 +408,33 @@ class TabEntryService(
         applicationEventPublisher.publishEvent(TabEntriesChangedEvent(savedTabEntry.groupId))
 
         saveHistory(savedTabEntry, ChangeType.DELETED, deletedByUserId)
+
+        val entryKind = savedTabEntry.entryType.toEntryType().toEntryKind()
+        eventPublisher.publish(
+            event =
+                TabGroupEvent.EntryDeleted(
+                    tabEntryId = tabEntryId,
+                    groupId = savedTabEntry.groupId,
+                    groupName = group.title,
+                    entryKind = entryKind,
+                    entryTitle = savedTabEntry.title,
+                    amount = savedTabEntry.amount,
+                    currencyCode = savedTabEntry.currency.currencyCode,
+                    actorId = deletedByUserId,
+                    actorUsername = deletedByUser.username,
+                    payerUsername =
+                        savedTabEntry.paidBy.username.takeIf {
+                            entryKind ==
+                                TabGroupEvent.EntryKind.SETTLEMENT
+                        },
+                    payeeUsername =
+                        savedTabEntry.receivedBy?.username.takeIf {
+                            entryKind ==
+                                TabGroupEvent.EntryKind.SETTLEMENT
+                        },
+                    recipientUserIds = group.participants.map { it.userId }.toSet(),
+                ),
+        )
     }
 
     @Deprecated(message = "This was just the first version, the new method should be pageable.")
@@ -527,11 +582,17 @@ class TabEntryService(
         saveHistory(savedTabEntry, ChangeType.CREATED, creatorId)
         eventPublisher.publish(
             event =
-                TabGroupEvent.NewEntry(
-                    creatorId = creatorId,
-                    creatorUsername = creator.username,
-                    userIdsInGroup = group.participants.map { it.userId }.toSet(),
+                TabGroupEvent.EntryAdded(
+                    tabEntryId = newTabEntryId,
                     groupId = groupId,
+                    groupName = group.title,
+                    entryKind = entryType.toEntryKind(),
+                    entryTitle = title,
+                    amount = amount,
+                    currencyCode = currency.currencyCode,
+                    actorId = creatorId,
+                    actorUsername = creator.username,
+                    recipientUserIds = group.participants.map { it.userId }.toSet(),
                 ),
         )
         applicationEventPublisher.publishEvent(TabEntriesChangedEvent(groupId))
@@ -640,6 +701,21 @@ class TabEntryService(
 
         val savedTabEntry = tabEntryRepository.save(existingTabEntry)
         saveHistory(savedTabEntry, ChangeType.UPDATED, modifiedByUserId)
+        eventPublisher.publish(
+            event =
+                TabGroupEvent.EntryUpdated(
+                    tabEntryId = tabEntryId,
+                    groupId = savedTabEntry.groupId,
+                    groupName = group.title,
+                    entryKind = entryType.toEntryKind(),
+                    entryTitle = savedTabEntry.title,
+                    amount = savedTabEntry.amount,
+                    currencyCode = savedTabEntry.currency.currencyCode,
+                    actorId = modifiedByUserId,
+                    actorUsername = modifiedByUser.username,
+                    recipientUserIds = group.participants.map { it.userId }.toSet(),
+                ),
+        )
         applicationEventPublisher.publishEvent(TabEntriesChangedEvent(savedTabEntry.groupId))
         return savedTabEntry.toTabEntry()
     }
@@ -674,3 +750,10 @@ class TabEntryService(
         tabEntryHistoryRepository.save(historyEntity)
     }
 }
+
+private fun EntryType.toEntryKind(): TabGroupEvent.EntryKind =
+    when (this) {
+        EntryType.EXPENSE -> TabGroupEvent.EntryKind.EXPENSE
+        EntryType.INCOME -> TabGroupEvent.EntryKind.INCOME
+        EntryType.SETTLEMENT -> TabGroupEvent.EntryKind.SETTLEMENT
+    }

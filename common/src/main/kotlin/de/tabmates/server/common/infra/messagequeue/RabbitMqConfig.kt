@@ -33,6 +33,7 @@ class RabbitMqConfig {
                 .allowIfBaseType(TabMatesEvent::class.java)
                 .allowIfSubType("java.util.") // Allow Java lists
                 .allowIfSubType("kotlin.collections.") // Kotlin collections
+                .allowIfSubType("java.math.") // BigDecimal is non-final, so default typing wraps it
                 .build()
 
         val objectMapper =

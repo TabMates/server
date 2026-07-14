@@ -8,9 +8,13 @@ data class DeviceToken(
     val userId: UserId,
     val token: String,
     val platform: Platform,
+    val locale: String = "en",
     val createdAt: Instant = Instant.now(),
 ) {
     enum class Platform {
         ANDROID,
+        IOS,
+        DESKTOP,
+        WEB,
     }
 }
