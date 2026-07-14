@@ -46,6 +46,29 @@ class GroupParticipantService(
         groupParticipantRepository.save(entity)
     }
 
+    // Account deletion, run after the user has been removed from every group. If any surviving
+    // group's data still references them, keep the row but strip PII and mark it DELETED, retaining
+    // the name with a suffix so historical entries still read sensibly ("Max (deleted account) paid
+    // ..."). If nothing references them any more (e.g. every group they were in got deleted too),
+    // remove the row entirely so no stale data lingers. Idempotent: a redelivered event finds the
+    // row already DELETED or already gone and does nothing.
+    @Transactional
+    fun anonymizeOrDeleteParticipant(
+        userId: UserId,
+        username: String,
+    ) {
+        val entity = groupParticipantRepository.findByIdOrNull(userId) ?: return
+        if (entity.userType == UserTypeDatabase.DELETED) return
+        if (groupParticipantRepository.isReferencedByAnyGroupData(userId)) {
+            entity.username = "$username (deleted account)"
+            entity.email = null
+            entity.userType = UserTypeDatabase.DELETED
+            groupParticipantRepository.save(entity)
+        } else {
+            groupParticipantRepository.delete(entity)
+        }
+    }
+
     @Transactional
     fun updateParticipantOnMigration(
         userId: UserId,

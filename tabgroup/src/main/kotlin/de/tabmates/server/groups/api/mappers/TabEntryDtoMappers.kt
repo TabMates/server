@@ -109,6 +109,7 @@ fun UserType.toUserTypeDto(): UserTypeDto {
         UserType.REGISTERED -> UserTypeDto.REGISTERED
         UserType.ANONYMOUS -> UserTypeDto.ANONYMOUS
         UserType.PLACEHOLDER -> UserTypeDto.PLACEHOLDER
+        UserType.DELETED -> UserTypeDto.DELETED
     }
 }
 

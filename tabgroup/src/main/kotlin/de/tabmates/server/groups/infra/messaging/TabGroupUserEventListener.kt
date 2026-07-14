@@ -5,12 +5,14 @@ import de.tabmates.server.common.infra.messagequeue.MessageQueues
 import de.tabmates.server.groups.domain.model.GroupParticipant
 import de.tabmates.server.groups.domain.model.UserType
 import de.tabmates.server.groups.service.GroupParticipantService
+import de.tabmates.server.groups.service.GroupService
 import org.springframework.amqp.rabbit.annotation.RabbitListener
 import org.springframework.stereotype.Component
 
 @Component
 class TabGroupUserEventListener(
     private val groupParticipantService: GroupParticipantService,
+    private val groupService: GroupService,
 ) {
     @RabbitListener(queues = [MessageQueues.TABGROUP_USER_EVENTS])
     fun handleUserEvent(event: UserEvent) {
@@ -58,6 +60,14 @@ class TabGroupUserEventListener(
                 groupParticipantService.updateParticipantEmail(
                     userId = event.userId,
                     newEmail = event.newEmail,
+                )
+            }
+
+            is UserEvent.Deleted -> {
+                groupService.removeUserFromAllGroups(event.userId)
+                groupParticipantService.anonymizeOrDeleteParticipant(
+                    userId = event.userId,
+                    username = event.username,
                 )
             }
 

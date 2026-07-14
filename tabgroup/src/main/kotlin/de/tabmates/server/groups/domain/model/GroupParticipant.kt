@@ -6,6 +6,7 @@ enum class UserType {
     REGISTERED,
     ANONYMOUS,
     PLACEHOLDER,
+    DELETED,
 }
 
 data class GroupParticipant(

@@ -29,6 +29,7 @@ import de.tabmates.server.groups.infra.database.mappers.toGroup
 import de.tabmates.server.groups.infra.database.mappers.toTabEntry
 import de.tabmates.server.groups.infra.database.repositories.GroupParticipantRepository
 import de.tabmates.server.groups.infra.database.repositories.GroupRepository
+import de.tabmates.server.groups.infra.database.repositories.TabEntryHistoryRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntryRepository
 import org.springframework.cache.annotation.Cacheable
 import org.springframework.context.ApplicationEventPublisher
@@ -46,6 +47,7 @@ class GroupService(
     private val groupRepository: GroupRepository,
     private val groupParticipantRepository: GroupParticipantRepository,
     private val tabEntryRepository: TabEntryRepository,
+    private val tabEntryHistoryRepository: TabEntryHistoryRepository,
     private val placeholderClaimService: PlaceholderClaimService,
     private val applicationEventPublisher: ApplicationEventPublisher,
     private val eventPublisher: EventPublisher,
@@ -215,14 +217,15 @@ class GroupService(
             group.participants.firstOrNull { it.userId == userId }
                 ?: throw GroupParticipantNotFoundException(userId)
 
-        val newParticipantsSize = group.participants.size - 1
-        if (newParticipantsSize == 0) {
-            groupRepository.deleteById(groupId)
-            applicationEventPublisher.publishEvent(
-                GroupDeletedEvent(
-                    groupId = groupId,
-                ),
-            )
+        // A group is alive only while it still has a real member. Placeholders (and any anonymized
+        // DELETED rows, which are never in the membership set) do not keep it alive: once the last
+        // REGISTERED/ANONYMOUS user leaves, the group is dead and everything it owns is removed.
+        val hasRemainingRealUser =
+            (group.participants - participantToRemove).any {
+                it.userType == UserTypeDatabase.REGISTERED || it.userType == UserTypeDatabase.ANONYMOUS
+            }
+        if (!hasRemainingRealUser) {
+            deleteGroupAndCleanup(group)
             return
         }
 
@@ -241,6 +244,49 @@ class GroupService(
                 userId = userId,
             ),
         )
+    }
+
+    /**
+     * Deletes a group whose last real member just left, along with everything it owns and any now
+     * orphaned participant rows. Deleting the group row cascades tab entries, splits, membership
+     * history and membership rows (DB-level ON DELETE CASCADE); tab-entry history has no such
+     * cascade and is removed explicitly. Afterwards each placeholder / anonymized DELETED user
+     * that lived in this group is deleted, but only if no other group still references it (a
+     * DELETED user may have data in several groups) — leaving no stale rows behind.
+     */
+    private fun deleteGroupAndCleanup(group: GroupEntity) {
+        val groupId = group.id!!
+
+        val cleanupCandidates = groupParticipantRepository.findCleanupCandidateIdsForGroup(groupId)
+
+        tabEntryHistoryRepository.deleteByGroupId(groupId)
+        groupRepository.delete(group)
+        // Force the group delete (and its DB cascades) to run before the reference checks below,
+        // otherwise the candidates would still look referenced by their own about-to-be-deleted data.
+        groupRepository.flush()
+
+        cleanupCandidates.forEach { candidateId ->
+            if (!groupParticipantRepository.isReferencedByAnyGroupData(candidateId)) {
+                groupParticipantRepository.deleteById(candidateId)
+            }
+        }
+
+        applicationEventPublisher.publishEvent(
+            GroupDeletedEvent(
+                groupId = groupId,
+            ),
+        )
+    }
+
+    // Account deletion: drop the user from every group they still belong to, reusing the same
+    // leave semantics (empty groups are deleted, remaining members get notified). Idempotent on
+    // RabbitMQ redelivery because findAllByUserId no longer returns groups already left.
+    @Transactional
+    fun removeUserFromAllGroups(userId: UserId) {
+        groupRepository.findAllByUserId(userId).forEach { group ->
+            val groupId = group.id ?: return@forEach
+            removeParticipantFromGroup(groupId, userId)
+        }
     }
 
     @Transactional

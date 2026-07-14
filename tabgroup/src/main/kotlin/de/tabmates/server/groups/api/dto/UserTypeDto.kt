@@ -4,4 +4,5 @@ enum class UserTypeDto {
     REGISTERED,
     ANONYMOUS,
     PLACEHOLDER,
+    DELETED,
 }

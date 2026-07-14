@@ -38,6 +38,13 @@ interface TabEntryHistoryRepository : JpaRepository<TabEntryHistoryEntity, TabEn
     )
     fun findByTabEntryId(tabEntryId: TabEntryId): List<TabEntryHistoryEntity>
 
+    // tab_entry_history has no ON DELETE CASCADE from groups (unlike tab_entries), so its rows must
+    // be removed explicitly when a group is deleted — otherwise they linger as stale audit data and
+    // their changed_by_user_id FK keeps the group's participants un-deletable.
+    @Modifying
+    @Query("DELETE FROM TabEntryHistoryEntity h WHERE h.groupId = :groupId")
+    fun deleteByGroupId(groupId: GroupId): Int
+
     @Modifying
     @Query(
         """

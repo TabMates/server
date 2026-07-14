@@ -15,6 +15,7 @@ enum class UserTypeDatabase {
     REGISTERED,
     ANONYMOUS,
     PLACEHOLDER,
+    DELETED,
 }
 
 @Entity
