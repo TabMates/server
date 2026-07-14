@@ -3,6 +3,7 @@ package de.tabmates.server.notification.infra.messagequeue
 import de.tabmates.server.common.domain.events.user.UserEvent
 import de.tabmates.server.common.infra.messagequeue.MessageQueues
 import de.tabmates.server.notification.service.EmailService
+import de.tabmates.server.notification.service.PushNotificationService
 import org.springframework.amqp.rabbit.annotation.RabbitListener
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
@@ -11,6 +12,7 @@ import java.time.Duration
 @Component
 class NotificationUserEventListener(
     private val emailService: EmailService,
+    private val pushNotificationService: PushNotificationService,
 ) {
     @RabbitListener(queues = [MessageQueues.NOTIFICATION_USER_EVENTS])
     @Transactional
@@ -69,6 +71,10 @@ class NotificationUserEventListener(
                     userId = event.userId,
                     newEmail = event.newEmail,
                 )
+            }
+
+            is UserEvent.Deleted -> {
+                pushNotificationService.deleteAllDevicesForUser(event.userId)
             }
 
             is UserEvent.Verified,
