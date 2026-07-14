@@ -10,4 +10,6 @@ interface DeviceTokenRepository : JpaRepository<DeviceTokenEntity, Long> {
     fun findByToken(token: String): DeviceTokenEntity?
 
     fun deleteByToken(token: String): Int
+
+    fun deleteByUserId(userId: UserId): Int
 }

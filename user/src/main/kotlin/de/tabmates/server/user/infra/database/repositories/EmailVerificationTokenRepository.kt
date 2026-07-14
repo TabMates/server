@@ -14,6 +14,10 @@ interface EmailVerificationTokenRepository : JpaRepository<EmailVerificationToke
     fun deleteByExpiresAtLessThan(now: Instant)
 
     @Modifying
+    @Query("DELETE FROM EmailVerificationTokenEntity e WHERE e.user = :user")
+    fun deleteByUser(user: RegisteredUserEntity)
+
+    @Modifying
     @Query(
         """
         UPDATE EmailVerificationTokenEntity e

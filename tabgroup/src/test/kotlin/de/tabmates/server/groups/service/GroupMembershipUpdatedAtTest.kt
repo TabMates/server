@@ -1,15 +1,18 @@
 package de.tabmates.server.groups.service
 
 import de.tabmates.server.common.infra.messagequeue.EventPublisher
+import de.tabmates.server.groups.domain.event.GroupDeletedEvent
 import de.tabmates.server.groups.infra.database.entities.GroupEntity
 import de.tabmates.server.groups.infra.database.entities.GroupParticipantEntity
 import de.tabmates.server.groups.infra.database.entities.UserTypeDatabase
 import de.tabmates.server.groups.infra.database.repositories.GroupParticipantRepository
 import de.tabmates.server.groups.infra.database.repositories.GroupRepository
+import de.tabmates.server.groups.infra.database.repositories.TabEntryHistoryRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntryRepository
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import io.mockk.verify
 import org.junit.jupiter.api.Test
 import org.springframework.context.ApplicationEventPublisher
 import java.time.Instant
@@ -28,6 +31,7 @@ class GroupMembershipUpdatedAtTest {
     private val groupRepository = mockk<GroupRepository>(relaxed = true)
     private val groupParticipantRepository = mockk<GroupParticipantRepository>(relaxed = true)
     private val tabEntryRepository = mockk<TabEntryRepository>(relaxed = true)
+    private val tabEntryHistoryRepository = mockk<TabEntryHistoryRepository>(relaxed = true)
     private val placeholderClaimService = mockk<PlaceholderClaimService>(relaxed = true)
     private val applicationEventPublisher = mockk<ApplicationEventPublisher>(relaxed = true)
     private val eventPublisher = mockk<EventPublisher>(relaxed = true)
@@ -37,6 +41,7 @@ class GroupMembershipUpdatedAtTest {
             groupRepository = groupRepository,
             groupParticipantRepository = groupParticipantRepository,
             tabEntryRepository = tabEntryRepository,
+            tabEntryHistoryRepository = tabEntryHistoryRepository,
             placeholderClaimService = placeholderClaimService,
             applicationEventPublisher = applicationEventPublisher,
             eventPublisher = eventPublisher,
@@ -100,5 +105,27 @@ class GroupMembershipUpdatedAtTest {
         service.removeParticipantFromGroup(groupId = groupId, userId = otherId)
 
         assertTrue(savedSlot.captured.updatedAt.isAfter(Instant.EPOCH))
+    }
+
+    @Test
+    fun `removing the last real user deletes the group even when a placeholder remains`() {
+        val requester = participant(requesterId)
+        val placeholder =
+            GroupParticipantEntity(
+                userId = UUID.randomUUID(),
+                username = "ghost",
+                email = null,
+                userType = UserTypeDatabase.PLACEHOLDER,
+            )
+        val group = group(setOf(requester, placeholder))
+        every { groupRepository.findById(groupId) } returns Optional.of(group)
+        every { groupParticipantRepository.findCleanupCandidateIdsForGroup(groupId) } returns emptyList()
+
+        // Only a placeholder would remain, so the group is dead and must be deleted, not saved.
+        service.removeParticipantFromGroup(groupId = groupId, userId = requesterId)
+
+        verify { groupRepository.delete(group) }
+        verify(exactly = 0) { groupRepository.save(any()) }
+        verify { applicationEventPublisher.publishEvent(ofType(GroupDeletedEvent::class)) }
     }
 }

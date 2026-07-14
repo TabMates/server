@@ -87,6 +87,14 @@ class PushNotificationService(
         deviceTokenRepository.deleteByToken(trimmedToken)
     }
 
+    // Called when a user deletes their account: drop every push target they own so no
+    // notifications are ever sent to a device tied to a removed identity.
+    @Transactional
+    fun deleteAllDevicesForUser(userId: UserId) {
+        val deleted = deviceTokenRepository.deleteByUserId(userId)
+        logger.info("Deleted $deleted device token(s) for removed user $userId")
+    }
+
     fun sendTabGroupEventNotifications(event: TabGroupEvent) {
         val targets = (event.recipientUserIds - event.actorId).toList()
         if (targets.isEmpty()) {

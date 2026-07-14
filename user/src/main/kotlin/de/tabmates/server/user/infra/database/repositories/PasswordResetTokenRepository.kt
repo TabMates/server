@@ -13,6 +13,10 @@ interface PasswordResetTokenRepository : JpaRepository<PasswordResetTokenEntity,
     fun deleteByExpiresAtLessThan(now: Instant)
 
     @Modifying
+    @Query("DELETE FROM PasswordResetTokenEntity p WHERE p.user = :user")
+    fun deleteByUser(user: RegisteredUserEntity)
+
+    @Modifying
     @Query(
         """
         UPDATE PasswordResetTokenEntity p

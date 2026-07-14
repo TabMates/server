@@ -12,6 +12,9 @@ import de.tabmates.server.user.domain.model.User
 import de.tabmates.server.user.infra.database.entities.EmailVerificationTokenPurpose
 import de.tabmates.server.user.infra.database.mappers.toUser
 import de.tabmates.server.user.infra.database.repositories.AnonymousUserRepository
+import de.tabmates.server.user.infra.database.repositories.EmailVerificationTokenRepository
+import de.tabmates.server.user.infra.database.repositories.PasswordResetTokenRepository
+import de.tabmates.server.user.infra.database.repositories.RefreshTokenRepository
 import de.tabmates.server.user.infra.database.repositories.RegisteredUserRepository
 import de.tabmates.server.user.infra.security.PasswordEncoder
 import org.springframework.data.repository.findByIdOrNull
@@ -22,6 +25,9 @@ import org.springframework.transaction.annotation.Transactional
 class UserProfileService(
     private val registeredUserRepository: RegisteredUserRepository,
     private val anonymousUserRepository: AnonymousUserRepository,
+    private val refreshTokenRepository: RefreshTokenRepository,
+    private val emailVerificationTokenRepository: EmailVerificationTokenRepository,
+    private val passwordResetTokenRepository: PasswordResetTokenRepository,
     private val emailVerificationService: EmailVerificationService,
     private val passwordEncoder: PasswordEncoder,
     private val eventPublisher: EventPublisher,
@@ -107,6 +113,48 @@ class UserProfileService(
                     newEmail = trimmedEmail,
                     username = user.username,
                     verificationToken = token.token,
+                ),
+        )
+    }
+
+    /**
+     * Deletes the caller's own account. Registered users must confirm with their password;
+     * anonymous users have none, so a valid session is sufficient. Own-schema data (refresh,
+     * verification and reset tokens, then the user row) is removed synchronously in FK order;
+     * cross-module cleanup (device tokens, group participation) happens asynchronously via the
+     * published [UserEvent.Deleted].
+     */
+    @Transactional
+    fun deleteAccount(
+        userId: UserId,
+        password: String?,
+    ) {
+        val registeredUser = registeredUserRepository.findByIdOrNull(userId)
+        val username: String
+
+        if (registeredUser != null) {
+            if (password == null || !passwordEncoder.matches(password, registeredUser.hashedPassword)) {
+                throw InvalidCredentialsException()
+            }
+            username = registeredUser.username
+
+            refreshTokenRepository.deleteByUserId(userId)
+            emailVerificationTokenRepository.deleteByUser(registeredUser)
+            passwordResetTokenRepository.deleteByUser(registeredUser)
+            registeredUserRepository.delete(registeredUser)
+        } else {
+            val anonymousUser = anonymousUserRepository.findByIdOrNull(userId) ?: throw UserNotFoundException()
+            username = anonymousUser.username
+
+            refreshTokenRepository.deleteByUserId(userId)
+            anonymousUserRepository.delete(anonymousUser)
+        }
+
+        eventPublisher.publish(
+            event =
+                UserEvent.Deleted(
+                    userId = userId,
+                    username = username,
                 ),
         )
     }

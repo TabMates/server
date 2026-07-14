@@ -7,6 +7,7 @@ import de.tabmates.server.groups.infra.database.entities.GroupParticipantEntity
 import de.tabmates.server.groups.infra.database.entities.UserTypeDatabase
 import de.tabmates.server.groups.infra.database.repositories.GroupParticipantRepository
 import de.tabmates.server.groups.infra.database.repositories.GroupRepository
+import de.tabmates.server.groups.infra.database.repositories.TabEntryHistoryRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntryRepository
 import io.mockk.every
 import io.mockk.mockk
@@ -27,6 +28,7 @@ class GroupParticipantsJoinedEventTest {
     private val groupRepository = mockk<GroupRepository>(relaxed = true)
     private val groupParticipantRepository = mockk<GroupParticipantRepository>(relaxed = true)
     private val tabEntryRepository = mockk<TabEntryRepository>(relaxed = true)
+    private val tabEntryHistoryRepository = mockk<TabEntryHistoryRepository>(relaxed = true)
     private val placeholderClaimService = mockk<PlaceholderClaimService>(relaxed = true)
     private val applicationEventPublisher = mockk<ApplicationEventPublisher>(relaxed = true)
     private val eventPublisher = mockk<EventPublisher>(relaxed = true)
@@ -36,6 +38,7 @@ class GroupParticipantsJoinedEventTest {
             groupRepository = groupRepository,
             groupParticipantRepository = groupParticipantRepository,
             tabEntryRepository = tabEntryRepository,
+            tabEntryHistoryRepository = tabEntryHistoryRepository,
             placeholderClaimService = placeholderClaimService,
             applicationEventPublisher = applicationEventPublisher,
             eventPublisher = eventPublisher,

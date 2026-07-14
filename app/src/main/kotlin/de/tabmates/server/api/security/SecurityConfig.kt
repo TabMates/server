@@ -42,6 +42,7 @@ class SecurityConfig {
                         "/api/auth/change-username",
                         "/api/auth/change-email",
                         "/api/auth/migrate-to-registered",
+                        "/api/auth/account",
                     ).authenticated()
                     .requestMatchers("/api/auth/**")
                     .permitAll()

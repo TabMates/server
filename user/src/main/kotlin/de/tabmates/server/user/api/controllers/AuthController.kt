@@ -6,6 +6,7 @@ import de.tabmates.server.user.api.dto.AuthenticatedUserDto
 import de.tabmates.server.user.api.dto.ChangeEmailRequest
 import de.tabmates.server.user.api.dto.ChangePasswordRequest
 import de.tabmates.server.user.api.dto.ChangeUsernameRequest
+import de.tabmates.server.user.api.dto.DeleteAccountRequest
 import de.tabmates.server.user.api.dto.EmailRequest
 import de.tabmates.server.user.api.dto.LoginRequest
 import de.tabmates.server.user.api.dto.MigrateToRegisteredRequest
@@ -22,6 +23,7 @@ import de.tabmates.server.user.service.EmailVerificationService
 import de.tabmates.server.user.service.PasswordResetService
 import de.tabmates.server.user.service.UserProfileService
 import jakarta.validation.Valid
+import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -217,5 +219,20 @@ class AuthController(
                 password = body.password,
             )
         }
+    }
+
+    @DeleteMapping("/account")
+    @IpRateLimit(
+        requests = 5,
+        duration = 1L,
+        unit = TimeUnit.HOURS,
+    )
+    fun deleteAccount(
+        @RequestBody(required = false) body: DeleteAccountRequest?,
+    ) {
+        userProfileService.deleteAccount(
+            userId = requestedUserId,
+            password = body?.password,
+        )
     }
 }

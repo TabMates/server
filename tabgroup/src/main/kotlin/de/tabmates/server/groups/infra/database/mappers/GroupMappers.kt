@@ -175,6 +175,7 @@ fun UserTypeDatabase.toUserType(): UserType {
         UserTypeDatabase.REGISTERED -> UserType.REGISTERED
         UserTypeDatabase.ANONYMOUS -> UserType.ANONYMOUS
         UserTypeDatabase.PLACEHOLDER -> UserType.PLACEHOLDER
+        UserTypeDatabase.DELETED -> UserType.DELETED
     }
 }
 
@@ -183,6 +184,7 @@ fun UserType.toUserTypeDatabase(): UserTypeDatabase {
         UserType.REGISTERED -> UserTypeDatabase.REGISTERED
         UserType.ANONYMOUS -> UserTypeDatabase.ANONYMOUS
         UserType.PLACEHOLDER -> UserTypeDatabase.PLACEHOLDER
+        UserType.DELETED -> UserTypeDatabase.DELETED
     }
 }
 

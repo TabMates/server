@@ -78,4 +78,10 @@ sealed class UserEvent(
         val username: String,
         override val eventKey: String = UserEventConstants.USER_EMAIL_UPDATED,
     ) : UserEvent(), TabMatesEvent
+
+    data class Deleted(
+        val userId: UserId,
+        val username: String,
+        override val eventKey: String = UserEventConstants.USER_DELETED,
+    ) : UserEvent(), TabMatesEvent
 }
