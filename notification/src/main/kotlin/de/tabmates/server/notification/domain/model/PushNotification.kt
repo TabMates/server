@@ -9,5 +9,7 @@ data class PushNotification(
     val recipients: List<DeviceToken>,
     val message: String,
     val groupId: GroupId,
+    // Android notification channel id; null lets the app fall back to its default channel.
+    val channelId: String? = null,
     val data: Map<String, String> = mapOf(),
 )

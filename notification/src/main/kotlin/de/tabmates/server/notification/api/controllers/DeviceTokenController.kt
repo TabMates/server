@@ -28,6 +28,7 @@ class DeviceTokenController(
                 userId = requestedUserId,
                 token = body.token,
                 platform = body.platform.toPlatform(),
+                locale = body.locale,
             ).toDeviceTokenDto()
     }
 

@@ -9,6 +9,7 @@ fun DeviceTokenEntity.toDeviceToken(): DeviceToken {
         userId = this.userId,
         token = this.token,
         platform = this.platform.toPlatform(),
+        locale = this.locale,
         createdAt = this.createdAt,
     )
 }

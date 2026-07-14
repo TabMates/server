@@ -33,6 +33,9 @@ class DeviceTokenEntity(
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     var platform: PlatformEntity,
+    // BCP-47 language tag; drives per-device localization of push content.
+    @Column(nullable = false, length = 35)
+    var locale: String = "en",
     @CreationTimestamp
     var createdAt: Instant = Instant.now(),
 )

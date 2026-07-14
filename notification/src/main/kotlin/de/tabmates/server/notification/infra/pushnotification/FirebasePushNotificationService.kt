@@ -4,6 +4,9 @@ import com.google.auth.oauth2.GoogleCredentials
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.messaging.AndroidConfig
+import com.google.firebase.messaging.AndroidNotification
+import com.google.firebase.messaging.ApnsConfig
+import com.google.firebase.messaging.Aps
 import com.google.firebase.messaging.BatchResponse
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingException
@@ -98,14 +101,53 @@ class FirebasePushNotificationService(
                                         .setPriority(AndroidConfig.Priority.NORMAL)
                                         .setCollapseKey(notification.groupId.toString())
                                         .setRestrictedPackageName("de.tabmates.androidapp")
+                                        .apply {
+                                            notification.channelId?.let { channelId ->
+                                                setNotification(
+                                                    AndroidNotification
+                                                        .builder()
+                                                        .setChannelId(channelId)
+                                                        .build(),
+                                                )
+                                            }
+                                        }.build(),
+                                )
+                            }
+
+                            DeviceToken.Platform.IOS -> {
+                                setApnsConfig(
+                                    ApnsConfig
+                                        .builder()
+                                        .setAps(Aps.builder().setSound("default").build())
                                         .build(),
                                 )
+                            }
+
+                            // Desktop/web clients never register FCM tokens (they use the
+                            // /api/notifications/stream WebSocket); branches exist only to keep
+                            // the when exhaustive if such a token ever shows up.
+                            DeviceToken.Platform.DESKTOP,
+                            DeviceToken.Platform.WEB,
+                            -> {
+                                Unit
                             }
                         }
                     }.build()
             }
 
-        return FirebaseMessaging.getInstance().sendEach(messages).toSendResult(notification.recipients)
+        return try {
+            FirebaseMessaging.getInstance().sendEach(messages).toSendResult(notification.recipients)
+        } catch (e: Exception) {
+            // A total send failure (e.g. FCM unreachable) throws instead of reporting per-message
+            // results. Treat every recipient as a temporary failure so the caller's retry queue
+            // handles it, rather than letting the exception propagate and requeue the whole event.
+            logger.warn("FCM sendEach failed for notification ${notification.id}; retrying all recipients", e)
+            PushNotificationSendResult(
+                succeeded = emptyList(),
+                temporaryFailures = notification.recipients,
+                permanentFailures = emptyList(),
+            )
+        }
     }
 
     private fun BatchResponse.toSendResult(allDeviceTokens: List<DeviceToken>): PushNotificationSendResult {

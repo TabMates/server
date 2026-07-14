@@ -15,5 +15,8 @@ fun DeviceToken.toDeviceTokenDto(): DeviceTokenDto {
 fun PlatformDto.toPlatform(): DeviceToken.Platform {
     return when (this) {
         PlatformDto.ANDROID -> DeviceToken.Platform.ANDROID
+        PlatformDto.IOS -> DeviceToken.Platform.IOS
+        PlatformDto.DESKTOP -> DeviceToken.Platform.DESKTOP
+        PlatformDto.WEB -> DeviceToken.Platform.WEB
     }
 }
