@@ -5,6 +5,7 @@ import de.tabmates.server.common.domain.events.tabgroup.TabGroupEvent
 import de.tabmates.server.common.domain.events.user.UserEvent
 import org.springframework.amqp.core.Message
 import org.springframework.amqp.core.MessageProperties
+import java.math.BigDecimal
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -43,35 +44,108 @@ class RabbitMqConfigTest {
     }
 
     @Test
-    fun `TabGroupEvent NewEntry round-trips and preserves its UserId set`() {
-        val event =
-            TabGroupEvent.NewEntry(
-                creatorId = UUID.randomUUID(),
-                creatorUsername = "alice",
-                userIdsInGroup = setOf(UUID.randomUUID(), UUID.randomUUID()),
-                groupId = UUID.randomUUID(),
+    fun `every TabGroupEvent subtype round-trips to its concrete type`() {
+        val actorId: UUID = UUID.randomUUID()
+        val groupId: UUID = UUID.randomUUID()
+        val recipients = setOf(actorId, UUID.randomUUID())
+        val events =
+            listOf(
+                TabGroupEvent.EntryAdded(
+                    tabEntryId = UUID.randomUUID(),
+                    groupId = groupId,
+                    groupName = "Rome Trip",
+                    entryKind = TabGroupEvent.EntryKind.EXPENSE,
+                    entryTitle = "Pizza",
+                    amount = BigDecimal("24.50"),
+                    currencyCode = "EUR",
+                    actorId = actorId,
+                    actorUsername = "alice",
+                    recipientUserIds = recipients,
+                ),
+                TabGroupEvent.EntryUpdated(
+                    tabEntryId = UUID.randomUUID(),
+                    groupId = groupId,
+                    groupName = "Rome Trip",
+                    entryKind = TabGroupEvent.EntryKind.SETTLEMENT,
+                    entryTitle = "Settlement",
+                    amount = BigDecimal("100.00"),
+                    currencyCode = "USD",
+                    actorId = actorId,
+                    actorUsername = "alice",
+                    payerUsername = "alice",
+                    payeeUsername = "bob",
+                    recipientUserIds = recipients,
+                ),
+                TabGroupEvent.EntryDeleted(
+                    tabEntryId = UUID.randomUUID(),
+                    groupId = groupId,
+                    groupName = "Rome Trip",
+                    entryKind = TabGroupEvent.EntryKind.INCOME,
+                    entryTitle = "Refund",
+                    amount = BigDecimal("9.99"),
+                    currencyCode = "EUR",
+                    actorId = actorId,
+                    actorUsername = "alice",
+                    recipientUserIds = recipients,
+                ),
+                TabGroupEvent.ParticipantsJoined(
+                    groupId = groupId,
+                    groupName = "Rome Trip",
+                    actorId = actorId,
+                    actorUsername = "alice",
+                    joinedUserIds = setOf(UUID.randomUUID()),
+                    joinedUsernames = listOf("carol"),
+                    recipientUserIds = recipients,
+                ),
             )
 
-        val result = roundTrip(event)
-
-        assertEquals(event, result)
-        assertEquals(event.userIdsInGroup, (result as TabGroupEvent.NewEntry).userIdsInGroup)
+        events.forEach { event ->
+            val result = roundTrip(event)
+            assertEquals(event::class, result::class, "type mismatch for $event")
+            assertEquals(event, result)
+        }
     }
 
     @Test
-    fun `NewEntry with an empty UserId set round-trips`() {
+    fun `EntryAdded preserves BigDecimal scale and nullable settlement fields`() {
         val event =
-            TabGroupEvent.NewEntry(
-                creatorId = UUID.randomUUID(),
-                creatorUsername = "alice",
-                userIdsInGroup = emptySet(),
+            TabGroupEvent.EntryAdded(
+                tabEntryId = UUID.randomUUID(),
                 groupId = UUID.randomUUID(),
+                groupName = "Rome Trip",
+                entryKind = TabGroupEvent.EntryKind.EXPENSE,
+                entryTitle = "Pizza",
+                amount = BigDecimal("24.50"),
+                currencyCode = "EUR",
+                actorId = UUID.randomUUID(),
+                actorUsername = "alice",
+                recipientUserIds = setOf(UUID.randomUUID()),
+            )
+
+        val result = roundTrip(event) as TabGroupEvent.EntryAdded
+
+        assertEquals(BigDecimal("24.50"), result.amount)
+        assertEquals(null, result.payerUsername)
+        assertEquals(null, result.payeeUsername)
+    }
+
+    @Test
+    fun `ParticipantsJoined with empty recipient set round-trips`() {
+        val event =
+            TabGroupEvent.ParticipantsJoined(
+                groupId = UUID.randomUUID(),
+                groupName = "Rome Trip",
+                actorId = UUID.randomUUID(),
+                actorUsername = "alice",
+                joinedUserIds = setOf(UUID.randomUUID()),
+                joinedUsernames = listOf("bob"),
+                recipientUserIds = emptySet(),
             )
 
         val result = roundTrip(event)
 
         assertEquals(event, result)
-        assertTrue((result as TabGroupEvent.NewEntry).userIdsInGroup.isEmpty())
+        assertTrue((result as TabGroupEvent.ParticipantsJoined).recipientUserIds.isEmpty())
     }
 
     @Test
