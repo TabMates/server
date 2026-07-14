@@ -1,5 +1,6 @@
 package de.tabmates.server.groups.service
 
+import de.tabmates.server.common.infra.messagequeue.EventPublisher
 import de.tabmates.server.groups.infra.database.entities.GroupEntity
 import de.tabmates.server.groups.infra.database.entities.GroupParticipantEntity
 import de.tabmates.server.groups.infra.database.entities.UserTypeDatabase
@@ -29,6 +30,7 @@ class GroupMembershipUpdatedAtTest {
     private val tabEntryRepository = mockk<TabEntryRepository>(relaxed = true)
     private val placeholderClaimService = mockk<PlaceholderClaimService>(relaxed = true)
     private val applicationEventPublisher = mockk<ApplicationEventPublisher>(relaxed = true)
+    private val eventPublisher = mockk<EventPublisher>(relaxed = true)
 
     private val service =
         GroupService(
@@ -37,6 +39,7 @@ class GroupMembershipUpdatedAtTest {
             tabEntryRepository = tabEntryRepository,
             placeholderClaimService = placeholderClaimService,
             applicationEventPublisher = applicationEventPublisher,
+            eventPublisher = eventPublisher,
         )
 
     private val groupId = UUID.randomUUID()
@@ -70,6 +73,7 @@ class GroupMembershipUpdatedAtTest {
         val group = group(setOf(requester))
         val savedSlot = slot<GroupEntity>()
         every { groupRepository.findById(groupId) } returns Optional.of(group)
+        every { groupParticipantRepository.findById(requesterId) } returns Optional.of(requester)
         every { groupParticipantRepository.findById(newUserId) } returns Optional.of(participant(newUserId))
         every { tabEntryRepository.findLatestTabEntryByGroupIds(any()) } returns emptyList()
         every { groupRepository.save(capture(savedSlot)) } answers { firstArg() }
