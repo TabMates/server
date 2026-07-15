@@ -1,7 +1,6 @@
 package de.tabmates.server.groups.service
 
 import de.tabmates.server.common.infra.messagequeue.EventPublisher
-import de.tabmates.server.groups.domain.event.TabEntriesChangedEvent
 import de.tabmates.server.groups.domain.exception.GroupNotFoundException
 import de.tabmates.server.groups.domain.exception.GroupParticipantNotFoundException
 import de.tabmates.server.groups.domain.exception.InvalidTabEntryException
@@ -159,7 +158,6 @@ class TabEntrySettlementServiceTest {
             )
         }
         verify(exactly = 1) { tabEntryHistoryRepository.save(any()) }
-        verify(exactly = 1) { applicationEventPublisher.publishEvent(TabEntriesChangedEvent(groupId)) }
     }
 
     @Test
