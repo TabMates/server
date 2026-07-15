@@ -13,10 +13,7 @@ import de.tabmates.server.groups.api.dto.UpdateGroupRequestDto
 import de.tabmates.server.groups.api.mappers.toGroupDto
 import de.tabmates.server.groups.service.GroupService
 import jakarta.validation.Valid
-import jakarta.validation.constraints.Max
-import jakarta.validation.constraints.Min
 import org.springframework.http.HttpStatus
-import org.springframework.validation.annotation.Validated
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
@@ -24,13 +21,9 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
-import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
-import java.time.Instant
-import java.time.LocalDate
 
-@Validated
 @RestController
 @RequestMapping("/api/group")
 class GroupController(
@@ -39,23 +32,12 @@ class GroupController(
     @GetMapping("{groupId}/tab-entries")
     fun getTabEntriesForGroup(
         @PathVariable("groupId") groupId: GroupId,
-        @RequestParam("beforeDate", required = false) beforeDate: LocalDate? = null,
-        @RequestParam("beforeCreatedAt", required = false) beforeCreatedAt: Instant? = null,
-        @RequestParam("pageSize", required = false)
-        @Min(1)
-        @Max(200)
-        pageSize: Int = DEFAULT_TAB_ENTRIES_PAGE_SIZE,
     ): List<TabEntryDto> {
         // Authorization: verify the requesting user is a member of this group
         groupService.getGroupById(groupId, requestedUserId)
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
 
-        return groupService.getTabEntries(
-            groupId = groupId,
-            beforeDate = beforeDate,
-            beforeCreatedAt = beforeCreatedAt,
-            pageSize = pageSize,
-        )
+        return groupService.getTabEntries(groupId)
     }
 
     @GetMapping("{groupId}")
@@ -170,9 +152,5 @@ class GroupController(
         @PathVariable("token") token: String,
     ): GroupInvitePreviewDto {
         return groupService.getGroupInvitePreview(token)
-    }
-
-    companion object {
-        private const val DEFAULT_TAB_ENTRIES_PAGE_SIZE = 20
     }
 }

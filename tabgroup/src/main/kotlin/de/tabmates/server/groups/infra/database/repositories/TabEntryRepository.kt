@@ -4,8 +4,6 @@ import de.tabmates.server.common.domain.type.GroupId
 import de.tabmates.server.common.domain.type.TabEntryId
 import de.tabmates.server.common.domain.type.UserId
 import de.tabmates.server.groups.infra.database.entities.TabEntryEntity
-import org.springframework.data.domain.Pageable
-import org.springframework.data.domain.Slice
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
@@ -20,30 +18,10 @@ interface TabEntryRepository : JpaRepository<TabEntryEntity, TabEntryId> {
         SELECT te
         FROM TabEntryEntity te
         WHERE te.groupId = :groupId
-        AND (te.entryDate < :beforeDate
-             OR (te.entryDate = :beforeDate AND te.createdAt < :beforeCreatedAt))
         ORDER BY te.entryDate DESC, te.createdAt DESC
     """,
     )
-    fun findByGroupIdBeforeEntryDate(
-        groupId: GroupId,
-        beforeDate: LocalDate,
-        beforeCreatedAt: Instant,
-        pageable: Pageable,
-    ): Slice<TabEntryEntity>
-
-    @Query(
-        """
-        SELECT te
-        FROM TabEntryEntity te
-        WHERE te.groupId = :groupId
-        ORDER BY te.entryDate DESC, te.createdAt DESC
-    """,
-    )
-    fun findFirstPageByGroupId(
-        groupId: GroupId,
-        pageable: Pageable,
-    ): Slice<TabEntryEntity>
+    fun findAllByGroupId(groupId: GroupId): List<TabEntryEntity>
 
     // Full snapshot for account-wide sync: every entry (incl. soft-deleted) across all groups the
     // user belongs to. Deleted rows are intentionally returned so clients can mirror deletions.

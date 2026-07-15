@@ -51,9 +51,6 @@ class RedisConfig {
             .builder(connectionFactory)
             .cacheDefaults(cacheConfig)
             .withCacheConfiguration(
-                "tabEntries",
-                cacheConfig.entryTtl(Duration.ofMinutes(30)),
-            ).withCacheConfiguration(
                 "currencies",
                 cacheConfig.entryTtl(Duration.ofDays(7)),
             ).withCacheConfiguration(

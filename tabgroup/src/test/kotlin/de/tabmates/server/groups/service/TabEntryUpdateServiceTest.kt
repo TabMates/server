@@ -1,7 +1,6 @@
 package de.tabmates.server.groups.service
 
 import de.tabmates.server.common.infra.messagequeue.EventPublisher
-import de.tabmates.server.groups.domain.event.TabEntriesChangedEvent
 import de.tabmates.server.groups.domain.exception.InvalidTabEntryException
 import de.tabmates.server.groups.domain.exception.TabEntryNotFoundException
 import de.tabmates.server.groups.infra.database.entities.GroupEntity
@@ -123,9 +122,6 @@ class TabEntryUpdateServiceTest {
         assertEquals(0, BigDecimal("25.00").compareTo(entry.amount))
         verify(exactly = 1) { tabEntryRepository.save(entry) }
         verify(exactly = 1) { tabEntryHistoryRepository.save(any()) }
-        // Must invalidate the cached first-page list, otherwise the cold-start GET returns a stale
-        // list and the client reconciliation drops the edit.
-        verify(exactly = 1) { applicationEventPublisher.publishEvent(TabEntriesChangedEvent(groupId)) }
     }
 
     @Test

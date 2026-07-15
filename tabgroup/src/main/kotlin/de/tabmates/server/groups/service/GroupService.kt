@@ -15,7 +15,6 @@ import de.tabmates.server.groups.domain.event.GroupDeletedEvent
 import de.tabmates.server.groups.domain.event.GroupMetadataChangedEvent
 import de.tabmates.server.groups.domain.event.GroupParticipantJoinedEvent
 import de.tabmates.server.groups.domain.event.GroupParticipantLeftEvent
-import de.tabmates.server.groups.domain.event.PlaceholderClaimedEvent
 import de.tabmates.server.groups.domain.exception.GroupNotFoundException
 import de.tabmates.server.groups.domain.exception.GroupParticipantNotFoundException
 import de.tabmates.server.groups.domain.exception.InvalidInviteTokenException
@@ -31,14 +30,11 @@ import de.tabmates.server.groups.infra.database.repositories.GroupParticipantRep
 import de.tabmates.server.groups.infra.database.repositories.GroupRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntryHistoryRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntryRepository
-import org.springframework.cache.annotation.Cacheable
 import org.springframework.context.ApplicationEventPublisher
-import org.springframework.data.domain.PageRequest
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
-import java.time.LocalDate
 import java.util.Currency
 import java.util.UUID
 
@@ -332,20 +328,7 @@ class GroupService(
             )
         }
 
-        val updatedGroup =
-            addParticipantsToGroupInternal(group, group.id!!, setOf(requestedUserId), actorId = requestedUserId)
-
-        if (claimPlaceholderUserId != null) {
-            applicationEventPublisher.publishEvent(
-                PlaceholderClaimedEvent(
-                    groupId = group.id!!,
-                    claimerUserId = requestedUserId,
-                    placeholderUserId = claimPlaceholderUserId,
-                ),
-            )
-        }
-
-        return updatedGroup
+        return addParticipantsToGroupInternal(group, group.id!!, setOf(requestedUserId), actorId = requestedUserId)
     }
 
     @Transactional(readOnly = true)
@@ -368,31 +351,11 @@ class GroupService(
         )
     }
 
-    @Cacheable(
-        value = ["tabEntries"],
-        key = "#groupId",
-        condition = "#beforeDate == null && #pageSize <= 50",
-        sync = true,
-    )
-    fun getTabEntries(
-        groupId: GroupId,
-        beforeDate: LocalDate?,
-        beforeCreatedAt: Instant?,
-        pageSize: Int,
-    ): List<TabEntryDto> {
-        val page = PageRequest.of(0, pageSize)
-        val slice =
-            if (beforeDate != null && beforeCreatedAt != null) {
-                tabEntryRepository.findByGroupIdBeforeEntryDate(
-                    groupId = groupId,
-                    beforeDate = beforeDate,
-                    beforeCreatedAt = beforeCreatedAt,
-                    pageable = page,
-                )
-            } else {
-                tabEntryRepository.findFirstPageByGroupId(groupId, page)
-            }
-        return slice.content.map { it.toTabEntry().toTabEntryDto() }
+    @Transactional(readOnly = true)
+    fun getTabEntries(groupId: GroupId): List<TabEntryDto> {
+        return tabEntryRepository
+            .findAllByGroupId(groupId)
+            .map { it.toTabEntry().toTabEntryDto() }
     }
 
     private fun addParticipantsToGroupInternal(
