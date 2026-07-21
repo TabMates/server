@@ -60,6 +60,12 @@ Tab entry CRUD operations use raw WebSocket (not STOMP) via `TabGroupWebSocketHa
 - Auth: JWT access token in `Authorization` header during the WebSocket handshake; token expiry is tracked per-session and enforced via scheduled pings.
 - Per-session rate limiting (30 messages/minute) and ping/pong heartbeat (30 s interval, 60 s timeout) are built into the handler.
 
+### User-facing links & deep links
+Every link the server emits to a user is built against the **public web host** — `tabmates.public-base-url` (env: `TABMATES_PUBLIC_BASE_URL`, e.g. `https://app.tabmates.de`; dev default `http://localhost:8080/`), **decoupled from the API host**. When the app is installed, Android App Links open it; otherwise the web client at the same origin handles the URL. Tokens/ids are URL-encoded and links use `https` in prod.
+- **Emails** (`notification/.../service/EmailService.kt`): verify → `{public}/api/auth/verify?token=…`, reset → `{public}/api/auth/reset-password?token=…`. The link host is the public web host; the client opens the screen and calls the API endpoint (`GET /api/auth/verify`, `POST /api/auth/reset-password`) on the **API** host — those endpoints are unchanged.
+- **Push / websocket deep links** (`notification/.../infra/deeplink/DeepLinkBuilder.kt`): `{public}/groups/<groupId>`, delivered in the FCM `data["deepLink"]` field and the websocket `NotificationEventDto.deepLink`.
+- The same value is the trusted websocket allowed-origin in production. Invite/join links (`/j/<token>`) are built by the **client**, not the server — the backend only mints the raw invite token.
+
 ### Offline Sync
 Offline-first clients sync via `GET /api/sync` (`tabgroup/.../api/controllers/SyncController.kt`, logic in `SyncService.kt`):
 - No `since` param → full account-wide snapshot. `since=<Instant>` (the `serverTime` from the previous response) → incremental delta.
