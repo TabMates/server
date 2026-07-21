@@ -104,7 +104,7 @@ SMTP_PASSWORD=your_smtp_password
 
 # Application
 TABMATES_API_KEY=your_api_key
-TABMATES_EMAIL_URL=https://your-app-url.com
+TABMATES_PUBLIC_BASE_URL=https://your-app-url.com
 
 # Currency exchange (https://currencyapi.com) – used by the daily refresh of
 # currency definitions and exchange rates served from /api/currencies

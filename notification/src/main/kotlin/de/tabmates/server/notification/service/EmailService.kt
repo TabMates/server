@@ -21,7 +21,7 @@ class EmailService(
     private val emailQuotaConfig: EmailQuotaConfig,
     @param:Value("\${tabmates.email.from}")
     private val emailFrom: String,
-    @param:Value("\${tabmates.email.url}")
+    @param:Value("\${tabmates.public-base-url}")
     private val baseUrl: String,
 ) {
     private val logger = LoggerFactory.getLogger(javaClass)
@@ -36,8 +36,9 @@ class EmailService(
 
         val verificationUrl =
             UriComponentsBuilder
-                .fromUriString("$baseUrl/api/auth/verify")
+                .fromUriString("${baseUrl.trimEnd('/')}/api/auth/verify")
                 .queryParam("token", token)
+                .encode()
                 .build()
                 .toUriString()
 
@@ -69,8 +70,9 @@ class EmailService(
 
         val resetPasswordUrl =
             UriComponentsBuilder
-                .fromUriString("$baseUrl/api/auth/reset-password")
+                .fromUriString("${baseUrl.trimEnd('/')}/api/auth/reset-password")
                 .queryParam("token", token)
+                .encode()
                 .build()
                 .toUriString()
 
@@ -102,8 +104,9 @@ class EmailService(
 
         val verificationUrl =
             UriComponentsBuilder
-                .fromUriString("$baseUrl/api/auth/verify")
+                .fromUriString("${baseUrl.trimEnd('/')}/api/auth/verify")
                 .queryParam("token", token)
+                .encode()
                 .build()
                 .toUriString()
 

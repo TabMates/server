@@ -15,8 +15,10 @@ nginx:
 
 tabmates:
   api-key: "dev-api-key"
+  # Public web host where users land (deep links + emailed verify/reset links). Decoupled
+  # from the API host. Dev keeps the local server origin;
+  public-base-url: "http://localhost:8080/"
   email:
-    url: "http://localhost:8080/"
     quota:
       threshold: 50
   rate-limit:
