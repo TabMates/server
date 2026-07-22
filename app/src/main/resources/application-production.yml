@@ -20,7 +20,7 @@ tabmates:
   public-base-url: ${TABMATES_PUBLIC_BASE_URL}
   rate-limit:
     ip:
-      apply-limit: false
+      apply-limit: true
   web-socket:
     # Comma-separated; the browser's websocket handshake carries the page origin, so every
     # origin the web app is served from must be listed. Reuse the CORS origin list — the web
