@@ -12,10 +12,10 @@ import org.springframework.web.filter.OncePerRequestFilter
 @Component
 class ApiKeyFilter(
     @param:Value("\${tabmates.api-key}") private val apiKey: String,
+    private val allowedWebOrigins: AllowedWebOrigins,
 ) : OncePerRequestFilter() {
     companion object {
         private const val API_KEY_HEADER = "x-api-key"
-        private const val WS_HANDSHAKE_PATH = "/ws/group"
         private val SKIP_PATHS =
             setOf(
                 "/actuator/health",
@@ -41,17 +41,25 @@ class ApiKeyFilter(
             return
         }
 
+        // Browser (web) clients from one of our own origins no longer send the static API key:
+        // it was never secret in a browser bundle (readable in DevTools, replayable). The CORS
+        // allow-list gates them and a Turnstile challenge protects abuse-prone endpoints. Native
+        // clients (no Origin header) still authenticate with the key.
+        if (allowedWebOrigins.matches(request)) {
+            filterChain.doFilter(request, response)
+            return
+        }
+
         val path = request.requestURI
         if (SKIP_PATHS.any { path.startsWith(it) }) {
             filterChain.doFilter(request, response)
             return
         }
 
-        // Browsers cannot set headers on a WebSocket handshake, so the key may arrive as a
-        // query parameter there; every other route requires the header.
-        val providedKey =
-            request.getHeader(API_KEY_HEADER)
-                ?: request.takeIf { it.requestURI == WS_HANDSHAKE_PATH }?.getParameter("api_key")
+        // Native clients send the key as a header. Browsers no longer send it at all (they hit the
+        // allowed-origin skip above), so the earlier WebSocket handshake query-parameter fallback
+        // is gone.
+        val providedKey = request.getHeader(API_KEY_HEADER)
         if (providedKey.isNullOrBlank() || providedKey != apiKey) {
             response.status = HttpStatus.UNAUTHORIZED.value()
             response.contentType = MediaType.APPLICATION_JSON_VALUE
