@@ -21,6 +21,12 @@ tabmates:
   rate-limit:
     ip:
       apply-limit: true
+  turnstile:
+    # Cloudflare Turnstile bot-check for browser (web) traffic on abuse-prone unauthenticated
+    # endpoints. Native clients still authenticate with the static API key and are exempt.
+    # Leave disabled until a secret is configured; blank secret + enabled=false is a no-op.
+    enabled: ${TABMATES_TURNSTILE_ENABLED:false}
+    secret: ${TABMATES_TURNSTILE_SECRET:}
   web-socket:
     # Comma-separated; the browser's websocket handshake carries the page origin, so every
     # origin the web app is served from must be listed. Reuse the CORS origin list — the web

@@ -2,6 +2,7 @@ package de.tabmates.server.user.api.controllers
 
 import de.tabmates.server.common.api.util.requestedUserId
 import de.tabmates.server.user.api.config.IpRateLimit
+import de.tabmates.server.user.api.config.TurnstileProtected
 import de.tabmates.server.user.api.dto.AuthenticatedUserDto
 import de.tabmates.server.user.api.dto.ChangeEmailRequest
 import de.tabmates.server.user.api.dto.ChangePasswordRequest
@@ -47,6 +48,7 @@ class AuthController(
         duration = 1L,
         unit = TimeUnit.HOURS,
     )
+    @TurnstileProtected
     fun register(
         @Valid @RequestBody body: RegisterRequest,
     ): UserDto {
@@ -64,6 +66,7 @@ class AuthController(
         duration = 1L,
         unit = TimeUnit.DAYS,
     )
+    @TurnstileProtected
     fun registerAnonymous(
         @Valid @RequestBody body: RegisterAnonymousRequest,
     ): AuthenticatedUserDto {
@@ -96,6 +99,7 @@ class AuthController(
         duration = 1L,
         unit = TimeUnit.HOURS,
     )
+    @TurnstileProtected
     fun login(
         @Valid @RequestBody body: LoginRequest,
     ): AuthenticatedUserDto {
@@ -156,6 +160,7 @@ class AuthController(
         duration = 1L,
         unit = TimeUnit.HOURS,
     )
+    @TurnstileProtected
     fun forgotPassword(
         @Valid @RequestBody body: EmailRequest,
     ) {
