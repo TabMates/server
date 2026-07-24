@@ -47,20 +47,18 @@ class GroupParticipantService(
     }
 
     // Account deletion, run after the user has been removed from every group. If any surviving
-    // group's data still references them, keep the row but strip PII and mark it DELETED, retaining
-    // the name with a suffix so historical entries still read sensibly ("Max (deleted account) paid
-    // ..."). If nothing references them any more (e.g. every group they were in got deleted too),
+    // group's data still references them, keep the row but strip PII and mark it DELETED, replacing
+    // the name with a non-identifying placeholder so historical entries still render ("Deleted user
+    // 1a2b3c4d paid ...") without retaining the real username — an erasure request must actually
+    // erase. If nothing references them any more (e.g. every group they were in got deleted too),
     // remove the row entirely so no stale data lingers. Idempotent: a redelivered event finds the
     // row already DELETED or already gone and does nothing.
     @Transactional
-    fun anonymizeOrDeleteParticipant(
-        userId: UserId,
-        username: String,
-    ) {
+    fun anonymizeOrDeleteParticipant(userId: UserId) {
         val entity = groupParticipantRepository.findByIdOrNull(userId) ?: return
         if (entity.userType == UserTypeDatabase.DELETED) return
         if (groupParticipantRepository.isReferencedByAnyGroupData(userId)) {
-            entity.username = "$username (deleted account)"
+            entity.username = "Deleted user ${userId.toString().take(DELETED_USER_ID_SUFFIX_LENGTH)}"
             entity.email = null
             entity.userType = UserTypeDatabase.DELETED
             groupParticipantRepository.save(entity)
@@ -80,5 +78,10 @@ class GroupParticipantService(
         entity.username = username
         entity.userType = UserTypeDatabase.REGISTERED
         groupParticipantRepository.save(entity)
+    }
+
+    companion object {
+        // Short slice of the UUID: enough to disambiguate deleted rows in a group, never the name.
+        private const val DELETED_USER_ID_SUFFIX_LENGTH = 8
     }
 }

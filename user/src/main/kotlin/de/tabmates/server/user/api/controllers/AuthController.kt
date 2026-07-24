@@ -182,6 +182,11 @@ class AuthController(
     }
 
     @PostMapping("/change-password")
+    @IpRateLimit(
+        requests = 10,
+        duration = 1L,
+        unit = TimeUnit.HOURS,
+    )
     fun changePassword(
         @Valid @RequestBody body: ChangePasswordRequest,
     ) {
