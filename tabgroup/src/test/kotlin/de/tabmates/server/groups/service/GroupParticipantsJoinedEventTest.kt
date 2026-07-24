@@ -78,7 +78,7 @@ class GroupParticipantsJoinedEventTest {
         every { tabEntryRepository.findLatestTabEntryByGroupIds(any()) } returns emptyList()
         every { groupRepository.save(any()) } answers { firstArg() }
         val published = slot<TabGroupEvent>()
-        every { eventPublisher.publish(capture(published)) } returns Unit
+        every { eventPublisher.publish(capture(published)) } returns true
 
         service.joinGroupWithInviteToken(token = "tok", requestedUserId = joinerId)
 
@@ -99,7 +99,7 @@ class GroupParticipantsJoinedEventTest {
         every { tabEntryRepository.findLatestTabEntryByGroupIds(any()) } returns emptyList()
         every { groupRepository.save(any()) } answers { firstArg() }
         val published = slot<TabGroupEvent>()
-        every { eventPublisher.publish(capture(published)) } returns Unit
+        every { eventPublisher.publish(capture(published)) } returns true
 
         service.addParticipantsToGroup(
             requestedUserId = memberId,

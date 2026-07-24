@@ -10,13 +10,17 @@ import de.tabmates.server.user.domain.exception.UserAlreadyExistsException
 import de.tabmates.server.user.domain.exception.UserNotFoundException
 import de.tabmates.server.user.domain.model.User
 import de.tabmates.server.user.infra.database.entities.EmailVerificationTokenPurpose
+import de.tabmates.server.user.infra.database.entities.PendingUserDeletionEntity
 import de.tabmates.server.user.infra.database.mappers.toUser
 import de.tabmates.server.user.infra.database.repositories.AnonymousUserRepository
 import de.tabmates.server.user.infra.database.repositories.EmailVerificationTokenRepository
 import de.tabmates.server.user.infra.database.repositories.PasswordResetTokenRepository
+import de.tabmates.server.user.infra.database.repositories.PendingUserDeletionRepository
 import de.tabmates.server.user.infra.database.repositories.RefreshTokenRepository
 import de.tabmates.server.user.infra.database.repositories.RegisteredUserRepository
 import de.tabmates.server.user.infra.security.PasswordEncoder
+import de.tabmates.server.user.service.deletion.UserDeletionCommittedEvent
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -28,9 +32,11 @@ class UserProfileService(
     private val refreshTokenRepository: RefreshTokenRepository,
     private val emailVerificationTokenRepository: EmailVerificationTokenRepository,
     private val passwordResetTokenRepository: PasswordResetTokenRepository,
+    private val pendingUserDeletionRepository: PendingUserDeletionRepository,
     private val emailVerificationService: EmailVerificationService,
     private val passwordEncoder: PasswordEncoder,
     private val eventPublisher: EventPublisher,
+    private val applicationEventPublisher: ApplicationEventPublisher,
 ) {
     @Transactional
     fun changeUsername(
@@ -120,9 +126,13 @@ class UserProfileService(
     /**
      * Deletes the caller's own account. Registered users must confirm with their password;
      * anonymous users have none, so a valid session is sufficient. Own-schema data (refresh,
-     * verification and reset tokens, then the user row) is removed synchronously in FK order;
-     * cross-module cleanup (device tokens, group participation) happens asynchronously via the
-     * published [UserEvent.Deleted].
+     * verification and reset tokens, then the user row) is removed synchronously in FK order.
+     *
+     * Cross-module cleanup (device tokens, group participation) happens asynchronously via
+     * [UserEvent.Deleted]. That publish is deferred to AFTER_COMMIT (so it never fires for a delete
+     * that rolls back) and backed by a [PendingUserDeletionEntity] marker written in this same
+     * transaction, so a broker outage can't silently orphan the cross-module PII — the deletion
+     * sweep re-publishes any unconfirmed marker.
      */
     @Transactional
     fun deleteAccount(
@@ -150,12 +160,7 @@ class UserProfileService(
             anonymousUserRepository.delete(anonymousUser)
         }
 
-        eventPublisher.publish(
-            event =
-                UserEvent.Deleted(
-                    userId = userId,
-                    username = username,
-                ),
-        )
+        pendingUserDeletionRepository.save(PendingUserDeletionEntity(userId = userId, username = username))
+        applicationEventPublisher.publishEvent(UserDeletionCommittedEvent(userId = userId, username = username))
     }
 }

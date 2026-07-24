@@ -131,7 +131,7 @@ class TabGroupEventPublishingTest {
             Optional.empty() andThen Optional.of(settlementEntity())
         every { tabEntryHistoryRepository.save(any()) } answers { firstArg() }
         val published = slot<TabGroupEvent>()
-        every { eventPublisher.publish(capture(published)) } returns Unit
+        every { eventPublisher.publish(capture(published)) } returns true
 
         service.addSettlement(
             groupId = groupId,
@@ -166,7 +166,7 @@ class TabGroupEventPublishingTest {
         every { tabEntryRepository.save(any()) } answers { firstArg() }
         every { tabEntryHistoryRepository.save(any()) } answers { firstArg() }
         val published = slot<TabGroupEvent>()
-        every { eventPublisher.publish(capture(published)) } returns Unit
+        every { eventPublisher.publish(capture(published)) } returns true
 
         service.deleteTabEntry(tabEntryId = entryId, deletedByUserId = recorderId)
 
