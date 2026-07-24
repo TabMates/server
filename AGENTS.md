@@ -50,7 +50,11 @@ Queue names live in `common/infra/messagequeue/MessageQueues.kt`; exchange/bindi
 ### Authentication
 JWT-based stateless auth. The authenticated user's ID is accessed via `requestedUserId` (a top-level `val` from `common/api/util/RequestUserId.kt` that reads `SecurityContextHolder`). Public endpoints are whitelisted in `app/.../SecurityConfig.kt`.
 
-All requests (except `/actuator/health`, `/v3/api-docs`, `/swagger-ui`, `/api/auth/verify`) must include an `x-api-key` header, enforced by `ApiKeyFilter` (`user/api/config/ApiKeyFilter.kt`). The key is configured via `tabmates.api-key` (env: `TABMATES_API_KEY`; dev default: `"dev-api-key"`).
+Client-tiered gate, enforced by `ApiKeyFilter` (`user/api/config/ApiKeyFilter.kt`):
+- **Native clients** must include an `x-api-key` header (except `/actuator/health`, `/v3/api-docs`, `/swagger-ui`, `/api/auth/verify`). The key is configured via `tabmates.api-key` (env: `TABMATES_API_KEY`; dev default: `"dev-api-key"`).
+- **Browser (web) clients** from an allowed origin skip the key entirely — a static key is not secret in a browser bundle. The signal is a request `Origin` that matches `tabmates.cors.allowed-origins` (env: `TABMATES_CORS_ALLOWED_ORIGINS`), checked via `AllowedWebOrigins` (`user/api/config/AllowedWebOrigins.kt`); the same helper backs CORS. `Origin` is a browser-vs-native heuristic, not a hard boundary.
+
+Abuse-prone unauthenticated endpoints (`register`, `register-anonymous`, `login`, `forgot-password`) carry `@TurnstileProtected`: browser requests must pass a Cloudflare Turnstile challenge (token in the `cf-turnstile-response` header, verified server-side; `tabmates.turnstile.*`, env `TABMATES_TURNSTILE_ENABLED`/`TABMATES_TURNSTILE_SECRET`). Native clients (no web `Origin`) are exempt — they are gated by the API key. IP/email rate limiting (`@IpRateLimit`, `EmailRateLimiter`, Redis-backed) is on in production (`tabmates.rate-limit.ip.apply-limit`).
 
 ### WebSocket
 Tab entry CRUD operations use raw WebSocket (not STOMP) via `TabGroupWebSocketHandler`. Messages use `IncomingWebSocketMessage`/`OutgoingWebSocketMessage` wrappers with a `type` enum discriminator and JSON `payload` string.

@@ -7,10 +7,14 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer
 @Component
 class WebMvcConfig(
     private val ipRateLimitInterceptor: IpRateLimitInterceptor,
+    private val turnstileInterceptor: TurnstileInterceptor,
 ) : WebMvcConfigurer {
     override fun addInterceptors(registry: InterceptorRegistry) {
         registry
             .addInterceptor(ipRateLimitInterceptor)
+            .addPathPatterns("/api/**")
+        registry
+            .addInterceptor(turnstileInterceptor)
             .addPathPatterns("/api/**")
     }
 }
