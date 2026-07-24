@@ -12,12 +12,14 @@ import de.tabmates.server.user.infra.database.entities.PasswordResetTokenEntity
 import de.tabmates.server.user.infra.database.repositories.PasswordResetTokenRepository
 import de.tabmates.server.user.infra.database.repositories.RefreshTokenRepository
 import de.tabmates.server.user.infra.database.repositories.RegisteredUserRepository
+import de.tabmates.server.user.infra.ratelimiting.IpRateLimiter
 import de.tabmates.server.user.infra.security.PasswordEncoder
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
@@ -28,6 +30,7 @@ class PasswordResetService(
     private val refreshTokenRepository: RefreshTokenRepository,
     private val passwordEncoder: PasswordEncoder,
     private val eventPublisher: EventPublisher,
+    private val ipRateLimiter: IpRateLimiter,
     @param:Value("\${tabmates.email.reset-password.expiry-minutes}") private val expiryMinutes: Long,
 ) {
     @Transactional
@@ -106,8 +109,16 @@ class PasswordResetService(
     ) {
         val user = registeredUserRepository.findByIdOrNull(userId) ?: throw UserNotFoundException()
 
-        if (!passwordEncoder.matches(oldPassword, user.hashedPassword)) {
-            throw InvalidCredentialsException()
+        // Per-account cap on old-password guesses: the per-IP limit alone doesn't stop a stolen
+        // access token being used to brute-force the current password from rotating IPs.
+        ipRateLimiter.withRateLimit(
+            ipAddress = "change-password:$userId",
+            maxRequestsPerIp = MAX_CHANGE_PASSWORD_ATTEMPTS,
+            resetsIn = CHANGE_PASSWORD_WINDOW,
+        ) {
+            if (!passwordEncoder.matches(oldPassword, user.hashedPassword)) {
+                throw InvalidCredentialsException()
+            }
         }
 
         if (oldPassword == newPassword) {
@@ -128,5 +139,10 @@ class PasswordResetService(
     @Transactional
     fun cleanupExpiredTokens() {
         passwordResetTokenRepository.deleteByExpiresAtLessThan(Instant.now())
+    }
+
+    companion object {
+        private const val MAX_CHANGE_PASSWORD_ATTEMPTS = 5
+        private val CHANGE_PASSWORD_WINDOW = Duration.ofHours(1)
     }
 }

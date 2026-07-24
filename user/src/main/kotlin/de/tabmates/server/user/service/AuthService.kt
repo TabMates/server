@@ -21,6 +21,7 @@ import de.tabmates.server.user.infra.database.repositories.AnonymousUserReposito
 import de.tabmates.server.user.infra.database.repositories.RefreshTokenRepository
 import de.tabmates.server.user.infra.database.repositories.RegisteredUserRepository
 import de.tabmates.server.user.infra.security.PasswordEncoder
+import org.slf4j.LoggerFactory
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
@@ -43,6 +44,7 @@ class AuthService(
 ) {
     private val registeredUserRefreshTokenValidity = 30.days
     private val anonymousUserRefreshTokenValidity = 365.days
+    private val logger = LoggerFactory.getLogger(javaClass)
 
     @Transactional
     fun register(
@@ -164,7 +166,15 @@ class AuthService(
         refreshTokenRepository.findByUserIdAndHashedToken(
             userId = userId,
             hashedToken = hashed,
-        ) ?: throw InvalidTokenException(message = "Invalid refresh token")
+        ) ?: run {
+            // The JWT is well-formed and unexpired (validated above) but its hash isn't stored:
+            // rotation deletes a token's row the moment it's used, so this is a replay of an
+            // already-rotated token — i.e. a stolen token being reused. Revoke every session for
+            // the user so both the thief and the victim are forced to re-authenticate.
+            logger.warn("Refresh token reuse detected for user {}; revoking all sessions", userId)
+            refreshTokenRepository.deleteByUserId(userId)
+            throw InvalidTokenException(message = "Invalid refresh token")
+        }
 
         refreshTokenRepository.deleteByUserIdAndHashedToken(
             userId = userId,

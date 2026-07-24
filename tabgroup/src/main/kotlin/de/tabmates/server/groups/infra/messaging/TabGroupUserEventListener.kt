@@ -65,10 +65,7 @@ class TabGroupUserEventListener(
 
             is UserEvent.Deleted -> {
                 groupService.removeUserFromAllGroups(event.userId)
-                groupParticipantService.anonymizeOrDeleteParticipant(
-                    userId = event.userId,
-                    username = event.username,
-                )
+                groupParticipantService.anonymizeOrDeleteParticipant(event.userId)
             }
 
             else -> {
