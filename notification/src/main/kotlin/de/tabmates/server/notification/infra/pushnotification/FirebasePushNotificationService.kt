@@ -13,6 +13,8 @@ import com.google.firebase.messaging.FirebaseMessagingException
 import com.google.firebase.messaging.Message
 import com.google.firebase.messaging.MessagingErrorCode
 import com.google.firebase.messaging.Notification
+import com.google.firebase.messaging.WebpushConfig
+import com.google.firebase.messaging.WebpushFcmOptions
 import de.tabmates.server.notification.domain.model.DeviceToken
 import de.tabmates.server.notification.domain.model.PushNotification
 import de.tabmates.server.notification.domain.model.PushNotificationSendResult
@@ -123,12 +125,21 @@ class FirebasePushNotificationService(
                                 )
                             }
 
-                            // Desktop/web clients never register FCM tokens (they use the
-                            // /api/notifications/stream WebSocket); branches exist only to keep
-                            // the when exhaustive if such a token ever shows up.
-                            DeviceToken.Platform.DESKTOP,
-                            DeviceToken.Platform.WEB,
-                            -> {
+                            DeviceToken.Platform.WEB -> {
+                                notification.data["deepLink"]?.let { deepLink ->
+                                    setWebpushConfig(
+                                        WebpushConfig
+                                            .builder()
+                                            .setFcmOptions(WebpushFcmOptions.withLink(deepLink))
+                                            .build(),
+                                    )
+                                }
+                            }
+
+                            // Desktop has no FCM client (it uses the /api/notifications/stream
+                            // WebSocket instead); this branch exists only to keep the when exhaustive
+                            // if a desktop token ever shows up.
+                            DeviceToken.Platform.DESKTOP -> {
                                 Unit
                             }
                         }
