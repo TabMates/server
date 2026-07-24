@@ -60,7 +60,9 @@ spring:
         concurrency: 3
         max-concurrency: 10
         prefetch: 10
-        default-requeue-rejected: true
+        # After retries are exhausted, dead-letter the message instead of requeuing it forever
+        # (the queues declare a DLX in RabbitMqConfig). A poison message must not wedge the queue.
+        default-requeue-rejected: false
         retry:
           enabled: true
           initial-interval: 1000ms

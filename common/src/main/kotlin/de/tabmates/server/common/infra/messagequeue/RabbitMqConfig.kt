@@ -5,7 +5,9 @@ import de.tabmates.server.common.domain.events.tabgroup.TabGroupEventConstants
 import de.tabmates.server.common.domain.events.user.UserEventConstants
 import org.springframework.amqp.core.Binding
 import org.springframework.amqp.core.BindingBuilder
+import org.springframework.amqp.core.DirectExchange
 import org.springframework.amqp.core.Queue
+import org.springframework.amqp.core.QueueBuilder
 import org.springframework.amqp.core.TopicExchange
 import org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory
 import org.springframework.amqp.rabbit.connection.ConnectionFactory
@@ -102,26 +104,52 @@ class RabbitMqConfig {
             false,
         )
 
+    // Dead-letter topology: a message a listener rejects after exhausting its retries (with
+    // default-requeue-rejected=false) is routed here instead of being requeued forever.
+    // NOTE: adding these arguments to queues that already exist requires the old queues to be
+    // deleted first — RabbitMQ refuses to redeclare a durable queue with changed arguments
+    // (PRECONDITION_FAILED). Local/dev recreate on boot; production needs a one-off queue delete.
     @Bean
-    fun tabGroupUserEventsQueue() =
+    fun deadLetterExchange() =
+        DirectExchange(
+            DEAD_LETTER_EXCHANGE,
+            true,
+            false,
+        )
+
+    @Bean
+    fun deadLetterQueue() =
         Queue(
-            MessageQueues.TABGROUP_USER_EVENTS,
+            DEAD_LETTER_QUEUE,
             true,
         )
 
     @Bean
-    fun notificationUserEventsQueue() =
-        Queue(
-            MessageQueues.NOTIFICATION_USER_EVENTS,
-            true,
-        )
+    fun deadLetterBinding(
+        deadLetterQueue: Queue,
+        deadLetterExchange: DirectExchange,
+    ): Binding {
+        return BindingBuilder
+            .bind(deadLetterQueue)
+            .to(deadLetterExchange)
+            .with(DEAD_LETTER_ROUTING_KEY)
+    }
 
     @Bean
-    fun notificationTabGroupEventsQueue() =
-        Queue(
-            MessageQueues.NOTIFICATION_TABGROUP_EVENTS,
-            true,
-        )
+    fun tabGroupUserEventsQueue() = deadLetteredQueue(MessageQueues.TABGROUP_USER_EVENTS)
+
+    @Bean
+    fun notificationUserEventsQueue() = deadLetteredQueue(MessageQueues.NOTIFICATION_USER_EVENTS)
+
+    @Bean
+    fun notificationTabGroupEventsQueue() = deadLetteredQueue(MessageQueues.NOTIFICATION_TABGROUP_EVENTS)
+
+    private fun deadLetteredQueue(name: String): Queue =
+        QueueBuilder
+            .durable(name)
+            .deadLetterExchange(DEAD_LETTER_EXCHANGE)
+            .deadLetterRoutingKey(DEAD_LETTER_ROUTING_KEY)
+            .build()
 
     @Bean
     fun tabGroupUserEventsBinding(
@@ -154,5 +182,11 @@ class RabbitMqConfig {
             .bind(notificationTabGroupEventsQueue)
             .to(tabGroupExchange)
             .with("tabgroup.*")
+    }
+
+    companion object {
+        const val DEAD_LETTER_EXCHANGE = "tabmates.dlx"
+        const val DEAD_LETTER_QUEUE = "tabmates.dead-letter"
+        const val DEAD_LETTER_ROUTING_KEY = "dead-letter"
     }
 }

@@ -16,14 +16,17 @@ import de.tabmates.server.user.infra.database.entities.RegisteredUserEntity
 import de.tabmates.server.user.infra.database.repositories.AnonymousUserRepository
 import de.tabmates.server.user.infra.database.repositories.EmailVerificationTokenRepository
 import de.tabmates.server.user.infra.database.repositories.PasswordResetTokenRepository
+import de.tabmates.server.user.infra.database.repositories.PendingUserDeletionRepository
 import de.tabmates.server.user.infra.database.repositories.RefreshTokenRepository
 import de.tabmates.server.user.infra.database.repositories.RegisteredUserRepository
 import de.tabmates.server.user.infra.security.PasswordEncoder
+import de.tabmates.server.user.service.deletion.UserDeletionCommittedEvent
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.springframework.context.ApplicationEventPublisher
 import java.time.Instant
 import java.util.Optional
 import java.util.UUID
@@ -38,6 +41,8 @@ class UserProfileServiceTest {
     private val emailVerificationService = mockk<EmailVerificationService>(relaxed = true)
     private val passwordEncoder = mockk<PasswordEncoder>(relaxed = true)
     private val eventPublisher = mockk<EventPublisher>(relaxed = true)
+    private val pendingUserDeletionRepository = mockk<PendingUserDeletionRepository>(relaxed = true)
+    private val applicationEventPublisher = mockk<ApplicationEventPublisher>(relaxed = true)
 
     private val service =
         UserProfileService(
@@ -46,15 +51,18 @@ class UserProfileServiceTest {
             refreshTokenRepository = refreshTokenRepository,
             emailVerificationTokenRepository = emailVerificationTokenRepository,
             passwordResetTokenRepository = passwordResetTokenRepository,
+            pendingUserDeletionRepository = pendingUserDeletionRepository,
             emailVerificationService = emailVerificationService,
             passwordEncoder = passwordEncoder,
             eventPublisher = eventPublisher,
+            applicationEventPublisher = applicationEventPublisher,
         )
 
     private val userId = UUID.randomUUID()
 
     init {
         every { registeredUserRepository.save(any()) } returnsArgument 0
+        every { pendingUserDeletionRepository.save(any()) } returnsArgument 0
     }
 
     private fun registeredUser(hasVerifiedEmail: Boolean = true) =
@@ -187,7 +195,7 @@ class UserProfileServiceTest {
     }
 
     @Test
-    fun `deleteAccount removes a registered user, their tokens and publishes Deleted`() {
+    fun `deleteAccount removes a registered user, their tokens and enqueues the cascade`() {
         val user = registeredUser()
         every { registeredUserRepository.findById(userId) } returns Optional.of(user)
         every { passwordEncoder.matches("pw", "hashed") } returns true
@@ -198,11 +206,19 @@ class UserProfileServiceTest {
         verify(exactly = 1) { emailVerificationTokenRepository.deleteByUser(user) }
         verify(exactly = 1) { passwordResetTokenRepository.deleteByUser(user) }
         verify(exactly = 1) { registeredUserRepository.delete(user) }
-        verify(exactly = 1) { eventPublisher.publish(UserEvent.Deleted(userId = userId, username = "alice")) }
+        // The cascade is not published inline any more: a durability marker is written in-tx and the
+        // AMQP publish is deferred to AFTER_COMMIT via the in-process event.
+        verify(exactly = 1) { pendingUserDeletionRepository.save(any()) }
+        verify(exactly = 1) {
+            applicationEventPublisher.publishEvent(
+                UserDeletionCommittedEvent(userId = userId, username = "alice"),
+            )
+        }
+        verify(exactly = 0) { eventPublisher.publish(any()) }
     }
 
     @Test
-    fun `deleteAccount rejects a registered user with wrong password without deleting or publishing`() {
+    fun `deleteAccount rejects a registered user with wrong password without deleting or enqueuing`() {
         val user = registeredUser()
         every { registeredUserRepository.findById(userId) } returns Optional.of(user)
         every { passwordEncoder.matches("wrong", "hashed") } returns false
@@ -213,7 +229,8 @@ class UserProfileServiceTest {
 
         verify(exactly = 0) { registeredUserRepository.delete(any()) }
         verify(exactly = 0) { refreshTokenRepository.deleteByUserId(any()) }
-        verify(exactly = 0) { eventPublisher.publish(any()) }
+        verify(exactly = 0) { pendingUserDeletionRepository.save(any()) }
+        verify(exactly = 0) { applicationEventPublisher.publishEvent(any()) }
     }
 
     @Test
@@ -226,11 +243,12 @@ class UserProfileServiceTest {
         }
 
         verify(exactly = 0) { registeredUserRepository.delete(any()) }
-        verify(exactly = 0) { eventPublisher.publish(any()) }
+        verify(exactly = 0) { pendingUserDeletionRepository.save(any()) }
+        verify(exactly = 0) { applicationEventPublisher.publishEvent(any()) }
     }
 
     @Test
-    fun `deleteAccount removes an anonymous user without a password and publishes Deleted`() {
+    fun `deleteAccount removes an anonymous user without a password and enqueues the cascade`() {
         val anonymousUser = AnonymousUserEntity(id = userId, username = "ghost")
         every { registeredUserRepository.findById(userId) } returns Optional.empty()
         every { anonymousUserRepository.findById(userId) } returns Optional.of(anonymousUser)
@@ -241,7 +259,12 @@ class UserProfileServiceTest {
         verify(exactly = 1) { anonymousUserRepository.delete(anonymousUser) }
         verify(exactly = 0) { emailVerificationTokenRepository.deleteByUser(any()) }
         verify(exactly = 0) { passwordResetTokenRepository.deleteByUser(any()) }
-        verify(exactly = 1) { eventPublisher.publish(UserEvent.Deleted(userId = userId, username = "ghost")) }
+        verify(exactly = 1) { pendingUserDeletionRepository.save(any()) }
+        verify(exactly = 1) {
+            applicationEventPublisher.publishEvent(
+                UserDeletionCommittedEvent(userId = userId, username = "ghost"),
+            )
+        }
     }
 
     @Test
@@ -253,6 +276,7 @@ class UserProfileServiceTest {
             service.deleteAccount(userId = userId, password = null)
         }
 
-        verify(exactly = 0) { eventPublisher.publish(any()) }
+        verify(exactly = 0) { pendingUserDeletionRepository.save(any()) }
+        verify(exactly = 0) { applicationEventPublisher.publishEvent(any()) }
     }
 }
