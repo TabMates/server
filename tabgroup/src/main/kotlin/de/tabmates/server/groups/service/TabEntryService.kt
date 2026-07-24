@@ -56,6 +56,17 @@ class TabEntryService(
     private val eventPublisher: EventPublisher,
     private val tabEntrySplitRepository: TabEntrySplitRepository,
 ) {
+    companion object {
+        // Match the backing column widths: TabEntryEntity.title is an implicit 255-char varchar,
+        // description is length = 256.
+        private const val MAX_TITLE_LENGTH = 255
+        private const val MAX_DESCRIPTION_LENGTH = 256
+
+        // Splits are stored at scale 4; a one-cent tolerance absorbs legitimate rounding when an
+        // amount doesn't divide evenly, without leaving room for meaningful balance manipulation.
+        private val SPLIT_SUM_TOLERANCE = BigDecimal("0.01")
+    }
+
     @Transactional
     fun addExpense(
         groupId: GroupId,
@@ -157,6 +168,8 @@ class TabEntryService(
         if (receivedByUserId !in participantIds) {
             throw InvalidTabEntryException("SETTLEMENT receivedByUserId must be a member of the group")
         }
+
+        validateEntryText(title, description)
 
         val newTabEntryId = tabEntryId ?: UUID.randomUUID()
         val receiver =
@@ -312,6 +325,8 @@ class TabEntryService(
         if (resolvedReceivedByUserId != null && resolvedReceivedByUserId !in participantIds) {
             throw InvalidTabEntryException("SETTLEMENT receivedByUserId must be a member of the group")
         }
+
+        validateEntryText(title, description)
 
         title?.let { existingTabEntry.title = it }
         description?.let { existingTabEntry.description = it }
@@ -537,13 +552,23 @@ class TabEntryService(
         val creator =
             groupParticipantRepository.findByIdOrNull(creatorId)
                 ?: throw GroupParticipantNotFoundException(creatorId)
-        groupParticipantRepository.findByIdOrNull(paidByUserId)
-            ?: throw GroupParticipantNotFoundException(paidByUserId)
 
-        splits.forEach { split ->
-            groupParticipantRepository.findByIdOrNull(split.participantId)
-                ?: throw GroupParticipantNotFoundException(split.participantId)
+        // paidBy and every split participant must be a member of THIS group — not merely exist.
+        // The update path (updateSplitEntry) already enforces this; creating an entry that
+        // attributed payment or split shares to a non-member let any member corrupt balances
+        // against arbitrary user IDs leaked via shared groups / DTOs / events.
+        val participantIds = group.participants.map { it.userId }.toSet()
+        if (paidByUserId !in participantIds) {
+            throw InvalidTabEntryException("${entryType.name} paidByUserId must be a member of the group")
         }
+        splits.forEach { split ->
+            if (split.participantId !in participantIds) {
+                throw InvalidTabEntryException("${entryType.name} split participant must be a member of the group")
+            }
+        }
+
+        validateEntryText(title, description)
+        validateSplitAmounts(entryType, amount, splits)
 
         val newTabEntryId = tabEntryId ?: UUID.randomUUID()
 
@@ -648,6 +673,18 @@ class TabEntryService(
             }
         }
 
+        validateEntryText(title, description)
+        amount?.let { newAmount ->
+            if (newAmount.signum() <= 0) {
+                throw InvalidTabEntryException("${entryType.name} amount must be greater than zero")
+            }
+        }
+        // Whenever splits are (re)sent, they must still reconcile to the entry total — otherwise a
+        // client could push resolved amounts that don't sum to `amount` and skew every balance.
+        splits?.let { newSplits ->
+            validateSplitAmounts(entryType, amount ?: existingTabEntry.amount, newSplits)
+        }
+
         title?.let { existingTabEntry.title = it }
         description?.let { existingTabEntry.description = it }
         amount?.let { existingTabEntry.amount = it }
@@ -712,6 +749,44 @@ class TabEntryService(
                 ),
         )
         return savedTabEntry.toTabEntry()
+    }
+
+    // Guards against over-length text reaching the native INSERT, where the only backstop is the DB
+    // column width — an unbounded title/description would surface as a 500 instead of a clean error.
+    private fun validateEntryText(
+        title: String?,
+        description: String?,
+    ) {
+        if (title != null && title.length > MAX_TITLE_LENGTH) {
+            throw InvalidTabEntryException("title must be at most $MAX_TITLE_LENGTH characters")
+        }
+        if (description != null && description.length > MAX_DESCRIPTION_LENGTH) {
+            throw InvalidTabEntryException("description must be at most $MAX_DESCRIPTION_LENGTH characters")
+        }
+    }
+
+    // Server-side integrity for EXPENSE/INCOME: the client-supplied resolvedAmounts are what actually
+    // drive balances, so they must be non-negative, name each participant once, and reconcile to the
+    // entry total. Without this a member could post negative expenses or splits that don't sum to the
+    // amount and skew every balance in the group.
+    private fun validateSplitAmounts(
+        entryType: EntryType,
+        amount: BigDecimal,
+        splits: List<TabEntrySplit>,
+    ) {
+        if (amount.signum() <= 0) {
+            throw InvalidTabEntryException("${entryType.name} amount must be greater than zero")
+        }
+        if (splits.any { it.resolvedAmount.signum() < 0 }) {
+            throw InvalidTabEntryException("${entryType.name} split amounts must not be negative")
+        }
+        if (splits.map { it.participantId }.toSet().size != splits.size) {
+            throw InvalidTabEntryException("${entryType.name} splits must not repeat a participant")
+        }
+        val splitSum = splits.fold(BigDecimal.ZERO) { acc, split -> acc + split.resolvedAmount }
+        if ((splitSum - amount).abs() > SPLIT_SUM_TOLERANCE) {
+            throw InvalidTabEntryException("${entryType.name} split amounts must sum to the entry amount")
+        }
     }
 
     private fun saveHistory(
