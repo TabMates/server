@@ -24,8 +24,10 @@ tabmates:
   turnstile:
     # Cloudflare Turnstile bot-check for browser (web) traffic on abuse-prone unauthenticated
     # endpoints. Native clients still authenticate with the static API key and are exempt.
-    # Leave disabled until a secret is configured; blank secret + enabled=false is a no-op.
-    enabled: ${TABMATES_TURNSTILE_ENABLED:false}
+    # On by default in production so it can't be silently disabled; startup fails if it is enabled
+    # with a blank secret (see TurnstileConfig.validate). Set TABMATES_TURNSTILE_ENABLED=false only
+    # to deliberately turn it off.
+    enabled: ${TABMATES_TURNSTILE_ENABLED:true}
     secret: ${TABMATES_TURNSTILE_SECRET:}
   web-socket:
     # Comma-separated; the browser's websocket handshake carries the page origin, so every

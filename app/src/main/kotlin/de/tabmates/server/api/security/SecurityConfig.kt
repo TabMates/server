@@ -88,7 +88,7 @@ class SecurityConfig {
             CorsConfiguration().apply {
                 this.allowedOrigins = allowedOrigins.split(",").map { it.trim() }.filter { it.isNotEmpty() }
                 allowedMethods = listOf("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
-                allowedHeaders = listOf("Authorization", "Content-Type", "x-api-key")
+                allowedHeaders = listOf("Authorization", "Content-Type", "x-api-key", "cf-turnstile-response")
                 maxAge = 3600
             }
         return UrlBasedCorsConfigurationSource().apply {
