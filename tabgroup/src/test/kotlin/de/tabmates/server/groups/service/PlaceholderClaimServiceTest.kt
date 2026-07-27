@@ -8,6 +8,8 @@ import de.tabmates.server.groups.infra.database.entities.TabEntryHistoryEntity
 import de.tabmates.server.groups.infra.database.entities.UserTypeDatabase
 import de.tabmates.server.groups.infra.database.entities.types.ChangeTypeDatabase
 import de.tabmates.server.groups.infra.database.entities.types.EntryTypeDatabase
+import de.tabmates.server.groups.infra.database.repositories.GroupActivityRepository
+import de.tabmates.server.groups.infra.database.repositories.GroupMembershipHistoryRepository
 import de.tabmates.server.groups.infra.database.repositories.GroupParticipantRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntryHistoryRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntryRepository
@@ -32,6 +34,8 @@ class PlaceholderClaimServiceTest {
     private val tabEntryRepository = mockk<TabEntryRepository>(relaxed = true)
     private val tabEntrySplitRepository = mockk<TabEntrySplitRepository>(relaxed = true)
     private val tabEntryHistoryRepository = mockk<TabEntryHistoryRepository>(relaxed = true)
+    private val groupActivityRepository = mockk<GroupActivityRepository>(relaxed = true)
+    private val groupMembershipHistoryRepository = mockk<GroupMembershipHistoryRepository>(relaxed = true)
 
     private val service =
         PlaceholderClaimService(
@@ -39,6 +43,8 @@ class PlaceholderClaimServiceTest {
             tabEntryRepository = tabEntryRepository,
             tabEntrySplitRepository = tabEntrySplitRepository,
             tabEntryHistoryRepository = tabEntryHistoryRepository,
+            groupActivityRepository = groupActivityRepository,
+            groupMembershipHistoryRepository = groupMembershipHistoryRepository,
         )
 
     private val placeholderId = UUID.randomUUID()
@@ -91,6 +97,41 @@ class PlaceholderClaimServiceTest {
         verify(exactly = 1) { groupParticipantRepository.delete(placeholder) }
 
         assertTrue(grp.participants.none { it.userId == placeholderId })
+    }
+
+    @Test
+    fun `activity and membership history are remapped before the placeholder is deleted`() {
+        val placeholder = participant(placeholderId, UserTypeDatabase.PLACEHOLDER)
+        val grp = group(placeholderInGroup = true, placeholder = placeholder)
+        every { groupParticipantRepository.findByUserIdForUpdate(placeholderId) } returns placeholder
+        every { tabEntryHistoryRepository.findBySplitsSnapshotContaining(any(), any()) } returns emptyList()
+
+        service.reassignAndDeletePlaceholder(grp, placeholderId, claimerId)
+
+        // Activity rows have no FK, so missing this would not fail loudly — it would leave the feed
+        // pointing at a deleted id the client can never resolve to a name.
+        verify(
+            exactly = 1,
+        ) { groupActivityRepository.reassignAllUserReferences(groupId, placeholderId, claimerId) }
+        // Membership history does have FKs on both user columns, so missing this breaks the claim
+        // outright: the placeholder always has a JOINED row and the delete below would be rejected.
+        verify(
+            exactly = 1,
+        ) { groupMembershipHistoryRepository.reassignAllUserReferences(groupId, placeholderId, claimerId) }
+        verify(exactly = 1) { groupParticipantRepository.delete(placeholder) }
+    }
+
+    @Test
+    fun `a rejected claim remaps nothing`() {
+        val registered = participant(placeholderId, UserTypeDatabase.REGISTERED)
+        every { groupParticipantRepository.findByUserIdForUpdate(placeholderId) } returns registered
+
+        assertThrows<ParticipantIsNotPlaceholderException> {
+            service.reassignAndDeletePlaceholder(group(placeholder = registered), placeholderId, claimerId)
+        }
+
+        verify(exactly = 0) { groupActivityRepository.reassignAllUserReferences(any(), any(), any()) }
+        verify(exactly = 0) { groupMembershipHistoryRepository.reassignAllUserReferences(any(), any(), any()) }
     }
 
     @Test

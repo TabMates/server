@@ -2,6 +2,7 @@ package de.tabmates.server.groups.api.exceptionhandling
 
 import de.tabmates.server.groups.domain.exception.GroupNotFoundException
 import de.tabmates.server.groups.domain.exception.GroupParticipantNotFoundException
+import de.tabmates.server.groups.domain.exception.InvalidActivityRequestException
 import de.tabmates.server.groups.domain.exception.InvalidInviteTokenException
 import de.tabmates.server.groups.domain.exception.InvalidTabEntryException
 import de.tabmates.server.groups.domain.exception.ParticipantIsNotPlaceholderException
@@ -33,6 +34,14 @@ class TabGroupExceptionHandler {
     fun onInvalidTabEntry(e: InvalidTabEntryException) =
         mapOf(
             "code" to "INVALID_TAB_ENTRY",
+            "message" to e.message,
+        )
+
+    @ExceptionHandler(InvalidActivityRequestException::class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    fun onInvalidActivityRequest(e: InvalidActivityRequestException) =
+        mapOf(
+            "code" to "INVALID_ACTIVITY_REQUEST",
             "message" to e.message,
         )
 

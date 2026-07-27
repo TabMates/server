@@ -5,6 +5,7 @@ import de.tabmates.server.groups.domain.model.GroupParticipant
 import de.tabmates.server.groups.infra.database.entities.UserTypeDatabase
 import de.tabmates.server.groups.infra.database.mappers.toGroupParticipant
 import de.tabmates.server.groups.infra.database.mappers.toGroupParticipantEntity
+import de.tabmates.server.groups.infra.database.repositories.GroupActivityRepository
 import de.tabmates.server.groups.infra.database.repositories.GroupParticipantRepository
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
@@ -13,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional
 @Service
 class GroupParticipantService(
     private val groupParticipantRepository: GroupParticipantRepository,
+    private val groupActivityRepository: GroupActivityRepository,
 ) {
     @Transactional
     fun createGroupParticipant(groupParticipant: GroupParticipant) {
@@ -57,8 +59,16 @@ class GroupParticipantService(
     fun anonymizeOrDeleteParticipant(userId: UserId) {
         val entity = groupParticipantRepository.findByIdOrNull(userId) ?: return
         if (entity.userType == UserTypeDatabase.DELETED) return
+
+        // The activity feed denormalizes the member's name so a row survives their removal, which
+        // makes it the one store erasure would otherwise miss — and the only append-only one, so a
+        // later pass could not fix it. Scrubbed before the branch below because both outcomes leave
+        // activity rows behind: the delete branch removes the participant row entirely, and the
+        // feed intentionally holds no foreign key that would have stopped it.
+        groupActivityRepository.anonymizeTargetUsername(userId, anonymizedUsernameFor(userId))
+
         if (groupParticipantRepository.isReferencedByAnyGroupData(userId)) {
-            entity.username = "Deleted user ${userId.toString().take(DELETED_USER_ID_SUFFIX_LENGTH)}"
+            entity.username = anonymizedUsernameFor(userId)
             entity.email = null
             entity.userType = UserTypeDatabase.DELETED
             groupParticipantRepository.save(entity)
@@ -66,6 +76,11 @@ class GroupParticipantService(
             groupParticipantRepository.delete(entity)
         }
     }
+
+    // Single definition so the participant row and the activity feed can never disagree about what
+    // an erased user is called.
+    private fun anonymizedUsernameFor(userId: UserId): String =
+        "Deleted user ${userId.toString().take(DELETED_USER_ID_SUFFIX_LENGTH)}"
 
     @Transactional
     fun updateParticipantOnMigration(

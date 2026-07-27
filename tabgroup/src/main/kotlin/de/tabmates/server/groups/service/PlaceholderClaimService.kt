@@ -6,6 +6,8 @@ import de.tabmates.server.groups.domain.exception.ParticipantIsNotPlaceholderExc
 import de.tabmates.server.groups.domain.exception.PlaceholderNotFoundException
 import de.tabmates.server.groups.infra.database.entities.GroupEntity
 import de.tabmates.server.groups.infra.database.entities.UserTypeDatabase
+import de.tabmates.server.groups.infra.database.repositories.GroupActivityRepository
+import de.tabmates.server.groups.infra.database.repositories.GroupMembershipHistoryRepository
 import de.tabmates.server.groups.infra.database.repositories.GroupParticipantRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntryHistoryRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntryRepository
@@ -20,6 +22,8 @@ class PlaceholderClaimService(
     private val tabEntryRepository: TabEntryRepository,
     private val tabEntrySplitRepository: TabEntrySplitRepository,
     private val tabEntryHistoryRepository: TabEntryHistoryRepository,
+    private val groupActivityRepository: GroupActivityRepository,
+    private val groupMembershipHistoryRepository: GroupMembershipHistoryRepository,
 ) {
     @Transactional
     fun reassignAndDeletePlaceholder(
@@ -44,6 +48,13 @@ class PlaceholderClaimService(
         tabEntryRepository.reassignAllUserReferences(groupId, placeholderUserId, claimerUserId)
         tabEntrySplitRepository.reassignParticipant(groupId, placeholderUserId, claimerUserId)
         tabEntryHistoryRepository.reassignAllUserReferences(groupId, placeholderUserId, claimerUserId)
+        // Activity rows hold no foreign key, so they would not block the delete below — but they
+        // would keep pointing at an id that no longer resolves to anyone, leaving the client unable
+        // to name the actor. Membership history is the opposite case: its user columns *are*
+        // foreign keys, and the placeholder always has a JOINED row (it was added via
+        // addNewParticipantsToGroup), so without this remap the delete fails outright.
+        groupActivityRepository.reassignAllUserReferences(groupId, placeholderUserId, claimerUserId)
+        groupMembershipHistoryRepository.reassignAllUserReferences(groupId, placeholderUserId, claimerUserId)
         rewriteSplitsSnapshots(groupId, placeholderUserId, claimerUserId)
 
         group.participants = group.participants - placeholder
