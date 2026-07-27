@@ -5,6 +5,7 @@ import de.tabmates.server.groups.domain.event.GroupDeletedEvent
 import de.tabmates.server.groups.infra.database.entities.GroupEntity
 import de.tabmates.server.groups.infra.database.entities.GroupParticipantEntity
 import de.tabmates.server.groups.infra.database.entities.UserTypeDatabase
+import de.tabmates.server.groups.infra.database.repositories.GroupMembershipHistoryRepository
 import de.tabmates.server.groups.infra.database.repositories.GroupParticipantRepository
 import de.tabmates.server.groups.infra.database.repositories.GroupRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntryHistoryRepository
@@ -35,6 +36,8 @@ class GroupMembershipUpdatedAtTest {
     private val placeholderClaimService = mockk<PlaceholderClaimService>(relaxed = true)
     private val applicationEventPublisher = mockk<ApplicationEventPublisher>(relaxed = true)
     private val eventPublisher = mockk<EventPublisher>(relaxed = true)
+    private val groupActivityService = mockk<GroupActivityService>(relaxed = true)
+    private val groupMembershipHistoryRepository = mockk<GroupMembershipHistoryRepository>(relaxed = true)
 
     private val service =
         GroupService(
@@ -45,7 +48,15 @@ class GroupMembershipUpdatedAtTest {
             placeholderClaimService = placeholderClaimService,
             applicationEventPublisher = applicationEventPublisher,
             eventPublisher = eventPublisher,
+            groupActivityService = groupActivityService,
+            groupMembershipHistoryRepository = groupMembershipHistoryRepository,
         )
+
+    init {
+        // mockk relaxes the erased JpaRepository.save to Object; the Kotlin call site expects the
+        // entity type, so it needs a real answer even though the return value is unused.
+        every { groupMembershipHistoryRepository.save(any()) } answers { firstArg() }
+    }
 
     private val groupId = UUID.randomUUID()
     private val requesterId = UUID.randomUUID()

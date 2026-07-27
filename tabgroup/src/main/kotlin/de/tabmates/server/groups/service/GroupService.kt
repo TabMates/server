@@ -22,10 +22,15 @@ import de.tabmates.server.groups.domain.model.Group
 import de.tabmates.server.groups.domain.model.TabEntry
 import de.tabmates.server.groups.domain.model.UserType
 import de.tabmates.server.groups.infra.database.entities.GroupEntity
+import de.tabmates.server.groups.infra.database.entities.GroupMembershipHistoryEntity
 import de.tabmates.server.groups.infra.database.entities.GroupParticipantEntity
 import de.tabmates.server.groups.infra.database.entities.UserTypeDatabase
+import de.tabmates.server.groups.infra.database.entities.types.ActivityChangeField
+import de.tabmates.server.groups.infra.database.entities.types.ActivityType
+import de.tabmates.server.groups.infra.database.entities.types.MembershipChangeType
 import de.tabmates.server.groups.infra.database.mappers.toGroup
 import de.tabmates.server.groups.infra.database.mappers.toTabEntry
+import de.tabmates.server.groups.infra.database.repositories.GroupMembershipHistoryRepository
 import de.tabmates.server.groups.infra.database.repositories.GroupParticipantRepository
 import de.tabmates.server.groups.infra.database.repositories.GroupRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntryHistoryRepository
@@ -47,6 +52,8 @@ class GroupService(
     private val placeholderClaimService: PlaceholderClaimService,
     private val applicationEventPublisher: ApplicationEventPublisher,
     private val eventPublisher: EventPublisher,
+    private val groupActivityService: GroupActivityService,
+    private val groupMembershipHistoryRepository: GroupMembershipHistoryRepository,
 ) {
     // Same reasoning as findGroupsByUser: keep the lazy mapping inside a session rather than
     // relying on Open-Session-In-View.
@@ -104,6 +111,14 @@ class GroupService(
                 ),
             ).toGroup(lastTabEntry = null)
             .also { entity ->
+                // No MEMBER_JOINED rows for the founding participants: GROUP_CREATED already marks
+                // the point the group (and therefore its initial membership) came into existence,
+                // and a burst of joins at seq 1..n would read as if everyone was invited afterwards.
+                groupActivityService.record(
+                    groupId = entity.id,
+                    actorUserId = creatorId,
+                    type = ActivityType.GROUP_CREATED,
+                )
                 applicationEventPublisher.publishEvent(
                     GroupCreatedEvent(
                         groupId = entity.id,
@@ -130,6 +145,27 @@ class GroupService(
             throw ForbiddenException()
         }
 
+        // Captured before the assignments: the entity is mutated in place, so the previous metadata
+        // only exists until the first write.
+        val changes =
+            buildList {
+                if (group.title != title) {
+                    add(activityChange(ActivityChangeField.TITLE, group.title, title))
+                }
+                if (group.description != description) {
+                    add(activityChange(ActivityChangeField.DESCRIPTION, group.description, description))
+                }
+                if (group.defaultCurrency.currencyCode != defaultCurrencyCode) {
+                    add(
+                        activityChange(
+                            ActivityChangeField.DEFAULT_CURRENCY,
+                            group.defaultCurrency.currencyCode,
+                            defaultCurrencyCode,
+                        ),
+                    )
+                }
+            }
+
         group.title = title
         group.description = description
         group.defaultCurrency = Currency.getInstance(defaultCurrencyCode)
@@ -139,6 +175,16 @@ class GroupService(
             .save(group)
             .toGroup(lastTabEntry)
             .also {
+                // A no-op save (client re-sent the same values) writes no activity row — the feed
+                // records what changed, not what was submitted.
+                if (changes.isNotEmpty()) {
+                    groupActivityService.record(
+                        groupId = groupId,
+                        actorUserId = requestedUserId,
+                        type = ActivityType.GROUP_UPDATED,
+                        changes = changes,
+                    )
+                }
                 applicationEventPublisher.publishEvent(
                     GroupMetadataChangedEvent(groupId = groupId),
                 )
@@ -234,6 +280,19 @@ class GroupService(
             },
         )
 
+        // MEMBER_LEFT, never MEMBER_REMOVED: this method is reached only from self-leave
+        // (DELETE /api/group/{groupId}/leave) and from removeUserFromAllGroups during account
+        // deletion. There is no remove-another-member endpoint, so actor and target are always the
+        // same person and inventing a removal would describe an action the API cannot perform.
+        recordMembershipChange(
+            groupId = groupId,
+            userId = userId,
+            username = participantToRemove.username,
+            actorId = userId,
+            activityType = ActivityType.MEMBER_LEFT,
+            membershipChangeType = MembershipChangeType.LEFT,
+        )
+
         applicationEventPublisher.publishEvent(
             GroupParticipantLeftEvent(
                 groupId = groupId,
@@ -245,8 +304,11 @@ class GroupService(
     /**
      * Deletes a group whose last real member just left, along with everything it owns and any now
      * orphaned participant rows. Deleting the group row cascades tab entries, splits, membership
-     * history and membership rows (DB-level ON DELETE CASCADE); tab-entry history has no such
-     * cascade and is removed explicitly. Afterwards each placeholder / anonymized DELETED user
+     * history, activity (and its change rows) and membership rows (DB-level ON DELETE CASCADE);
+     * tab-entry history has no such cascade and is removed explicitly. `group_activity` needs no
+     * line here on purpose — it holds no foreign key to `group_participants`, so unlike tab-entry
+     * history it can never block the participant cleanup below. Afterwards each placeholder /
+     * anonymized DELETED user
      * that lived in this group is deleted, but only if no other group still references it (a
      * DELETED user may have data in several groups) — leaving no stale rows behind.
      */
@@ -390,6 +452,20 @@ class GroupService(
                     },
                 ).toGroup(lastTabEntry)
 
+        // One row per added member, not one per call: the feed is a list of things that happened to
+        // people, and "Ann added Bo and Cy" is two membership facts. actorId differs from the target
+        // whenever someone was invited rather than self-joining via an invite token.
+        users.forEach { user ->
+            recordMembershipChange(
+                groupId = groupId,
+                userId = user.userId,
+                username = user.username,
+                actorId = actorId,
+                activityType = ActivityType.MEMBER_JOINED,
+                membershipChangeType = MembershipChangeType.JOINED,
+            )
+        }
+
         applicationEventPublisher.publishEvent(
             GroupParticipantJoinedEvent(
                 groupId = groupId,
@@ -411,6 +487,54 @@ class GroupService(
 
         return updatedGroup
     }
+
+    /**
+     * Writes a membership change to both stores.
+     *
+     * `group_activity` is what the client reads; `group_membership_history` is the audit trail its
+     * own doc comment has always promised and which nothing wrote until now. They are kept in step
+     * here rather than merged because the audit table records `performed_by_user_id` against a real
+     * participant row, while the feed deliberately keeps no foreign keys at all.
+     *
+     * [username] is snapshotted into the feed so the row still renders once the participant is gone
+     * — a claimed placeholder, or a group the member has since left.
+     */
+    private fun recordMembershipChange(
+        groupId: GroupId,
+        userId: UserId,
+        username: String,
+        actorId: UserId,
+        activityType: ActivityType,
+        membershipChangeType: MembershipChangeType,
+    ) {
+        groupActivityService.record(
+            groupId = groupId,
+            actorUserId = actorId,
+            type = activityType,
+            targetUserId = userId,
+            targetUsername = username,
+        )
+        groupMembershipHistoryRepository.save(
+            GroupMembershipHistoryEntity(
+                groupId = groupId,
+                userId = userId,
+                changeType = membershipChangeType,
+                performedByUserId = actorId,
+                changedAt = Instant.now(),
+            ),
+        )
+    }
+
+    private fun activityChange(
+        field: ActivityChangeField,
+        oldValue: String?,
+        newValue: String?,
+    ): GroupActivityService.ActivityChange =
+        GroupActivityService.ActivityChange(
+            field = field,
+            oldValue = oldValue,
+            newValue = newValue,
+        )
 
     private fun lastTabEntryForGroup(groupId: GroupId): TabEntry? {
         return tabEntryRepository

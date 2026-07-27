@@ -13,6 +13,7 @@ import de.tabmates.server.groups.api.dto.ws.OutgoingWebSocketMessage
 import de.tabmates.server.groups.api.dto.ws.OutgoingWebSocketMessageType
 import de.tabmates.server.groups.api.mappers.toTabEntry
 import de.tabmates.server.groups.api.mappers.toTabEntryDto
+import de.tabmates.server.groups.domain.event.ActivityRecordedEvent
 import de.tabmates.server.groups.domain.event.GroupCreatedEvent
 import de.tabmates.server.groups.domain.event.GroupMetadataChangedEvent
 import de.tabmates.server.groups.domain.event.GroupParticipantJoinedEvent
@@ -336,6 +337,21 @@ class TabGroupWebSocketHandler(
                                 tabEntryId = event.tabEntryId,
                             ),
                         ),
+                ),
+        )
+    }
+
+    // AFTER_COMMIT is not merely conventional here: the activity log is append-only and the client
+    // treats every event it receives as final, so a row from a transaction that later rolls back
+    // would be an entry it can never be told to remove.
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    fun onActivityRecorded(event: ActivityRecordedEvent) {
+        broadcastToGroup(
+            groupId = event.groupId,
+            message =
+                OutgoingWebSocketMessage(
+                    type = OutgoingWebSocketMessageType.ACTIVITY_EVENT,
+                    payload = objectMapper.writeValueAsString(event.event),
                 ),
         )
     }

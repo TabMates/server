@@ -18,6 +18,8 @@ import de.tabmates.server.groups.domain.model.TabEntrySplit
 import de.tabmates.server.groups.infra.database.entities.TabEntryEntity
 import de.tabmates.server.groups.infra.database.entities.TabEntryHistoryEntity
 import de.tabmates.server.groups.infra.database.entities.TabEntrySplitEntity
+import de.tabmates.server.groups.infra.database.entities.types.ActivityChangeField
+import de.tabmates.server.groups.infra.database.entities.types.ActivityType
 import de.tabmates.server.groups.infra.database.entities.types.ChangeTypeDatabase
 import de.tabmates.server.groups.infra.database.entities.types.SplitType
 import de.tabmates.server.groups.infra.database.mappers.toChangeTypeDatabase
@@ -41,6 +43,7 @@ import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.Instant
 import java.time.LocalDate
 import java.util.Currency
@@ -55,6 +58,7 @@ class TabEntryService(
     private val applicationEventPublisher: ApplicationEventPublisher,
     private val eventPublisher: EventPublisher,
     private val tabEntrySplitRepository: TabEntrySplitRepository,
+    private val groupActivityService: GroupActivityService,
 ) {
     companion object {
         // Match the backing column widths: TabEntryEntity.title is an implicit 255-char varchar,
@@ -195,6 +199,7 @@ class TabEntryService(
             tabEntryRepository.findByIdOrNull(newTabEntryId)
                 ?: throw TabEntryNotFoundException()
         saveHistory(savedTabEntry, ChangeType.CREATED, creatorId)
+        recordEntryActivity(savedTabEntry, ActivityType.ENTRY_CREATED, creatorId)
         eventPublisher.publish(
             event =
                 TabGroupEvent.EntryAdded(
@@ -328,6 +333,10 @@ class TabEntryService(
 
         validateEntryText(title, description)
 
+        // Taken before the assignments below: the entity is mutated in place, so once the first
+        // field is written the old value is gone and the activity diff would report "x -> x".
+        val before = existingTabEntry.snapshotForDiff()
+
         title?.let { existingTabEntry.title = it }
         description?.let { existingTabEntry.description = it }
         amount?.let { existingTabEntry.amount = it }
@@ -359,6 +368,12 @@ class TabEntryService(
 
         val savedTabEntry = tabEntryRepository.save(existingTabEntry)
         saveHistory(savedTabEntry, ChangeType.UPDATED, modifiedByUserId)
+        recordEntryActivity(
+            tabEntry = savedTabEntry,
+            type = ActivityType.ENTRY_UPDATED,
+            actorUserId = modifiedByUserId,
+            changes = before.diffAgainst(savedTabEntry),
+        )
         eventPublisher.publish(
             event =
                 TabGroupEvent.EntryUpdated(
@@ -419,6 +434,7 @@ class TabEntryService(
         )
 
         saveHistory(savedTabEntry, ChangeType.DELETED, deletedByUserId)
+        recordEntryActivity(savedTabEntry, ActivityType.ENTRY_DELETED, deletedByUserId)
 
         val entryKind = savedTabEntry.entryType.toEntryType().toEntryKind()
         eventPublisher.publish(
@@ -601,6 +617,7 @@ class TabEntryService(
             tabEntryRepository.findByIdOrNull(newTabEntryId)
                 ?: throw TabEntryNotFoundException()
         saveHistory(savedTabEntry, ChangeType.CREATED, creatorId)
+        recordEntryActivity(savedTabEntry, ActivityType.ENTRY_CREATED, creatorId)
         eventPublisher.publish(
             event =
                 TabGroupEvent.EntryAdded(
@@ -685,6 +702,10 @@ class TabEntryService(
             validateSplitAmounts(entryType, amount ?: existingTabEntry.amount, newSplits)
         }
 
+        // Taken before the assignments below, and before splits are cleared further down: the
+        // entity is mutated in place, so the old values only exist until the first write.
+        val before = existingTabEntry.snapshotForDiff()
+
         title?.let { existingTabEntry.title = it }
         description?.let { existingTabEntry.description = it }
         amount?.let { existingTabEntry.amount = it }
@@ -733,6 +754,12 @@ class TabEntryService(
 
         val savedTabEntry = tabEntryRepository.save(existingTabEntry)
         saveHistory(savedTabEntry, ChangeType.UPDATED, modifiedByUserId)
+        recordEntryActivity(
+            tabEntry = savedTabEntry,
+            type = ActivityType.ENTRY_UPDATED,
+            actorUserId = modifiedByUserId,
+            changes = before.diffAgainst(savedTabEntry),
+        )
         eventPublisher.publish(
             event =
                 TabGroupEvent.EntryUpdated(
@@ -818,7 +845,134 @@ class TabEntryService(
 
         tabEntryHistoryRepository.save(historyEntity)
     }
+
+    /**
+     * The activity-feed counterpart of [saveHistory]: same three moments, but an event rather than a
+     * state snapshot. Written inside the caller's transaction so a rollback takes it with it.
+     */
+    private fun recordEntryActivity(
+        tabEntry: TabEntryEntity,
+        type: ActivityType,
+        actorUserId: UserId,
+        changes: List<GroupActivityService.ActivityChange> = emptyList(),
+    ) {
+        groupActivityService.record(
+            groupId = tabEntry.groupId,
+            actorUserId = actorUserId,
+            type = type,
+            tabEntryId = tabEntry.id!!,
+            entryType = tabEntry.entryType,
+            entryTitle = tabEntry.title,
+            amount = tabEntry.amount,
+            currency = tabEntry.currency.currencyCode,
+            entryVersion = tabEntry.version,
+            changes = changes,
+        )
+    }
+
+    /**
+     * The subset of a tab entry the activity feed reports changes for, captured before the entity
+     * is mutated. Splits collapse to a comparable key rather than a full copy — the feed only ever
+     * says *that* the distribution changed, never how.
+     */
+    private class EntryDiffSnapshot(
+        val title: String,
+        val description: String,
+        val amount: BigDecimal,
+        val currency: Currency,
+        val exchangeRate: BigDecimal?,
+        val entryDate: LocalDate,
+        val paidByUserId: UserId,
+        val receivedByUserId: UserId?,
+        val splitsKey: Set<String>,
+    ) {
+        fun diffAgainst(after: TabEntryEntity): List<GroupActivityService.ActivityChange> {
+            val changes = mutableListOf<GroupActivityService.ActivityChange>()
+
+            fun compare(
+                field: ActivityChangeField,
+                old: Any?,
+                new: Any?,
+            ) {
+                if (old != new) {
+                    changes +=
+                        GroupActivityService.ActivityChange(
+                            field = field,
+                            oldValue = old?.toString(),
+                            newValue = new?.toString(),
+                        )
+                }
+            }
+
+            compare(ActivityChangeField.TITLE, title, after.title)
+            compare(ActivityChangeField.DESCRIPTION, description, after.description)
+            // compareTo, not equals: BigDecimal("10.0") != BigDecimal("10.00") but nothing changed
+            // for the user, and a spurious row would show "10.0 -> 10.00" in the feed.
+            if (amount.compareTo(after.amount) != 0) {
+                compare(ActivityChangeField.AMOUNT, amount, after.amount)
+            }
+            compare(ActivityChangeField.CURRENCY, currency.currencyCode, after.currency.currencyCode)
+            if (!exchangeRate.isSameNumberAs(after.exchangeRate)) {
+                compare(ActivityChangeField.EXCHANGE_RATE, exchangeRate, after.exchangeRate)
+            }
+            compare(ActivityChangeField.ENTRY_DATE, entryDate, after.entryDate)
+            // Raw ids on purpose: the client resolves names locally, so a later rename cannot make
+            // an old activity row claim the wrong person paid.
+            compare(ActivityChangeField.PAID_BY, paidByUserId, after.paidByUserId)
+            compare(ActivityChangeField.RECEIVED_BY, receivedByUserId, after.receivedByUserId)
+
+            if (splitsKey != after.splitsDiffKey()) {
+                // Flag only — null/null. See ActivityChangeField.SPLITS.
+                changes += GroupActivityService.ActivityChange(field = ActivityChangeField.SPLITS)
+            }
+
+            return changes
+        }
+
+        private fun BigDecimal?.isSameNumberAs(other: BigDecimal?): Boolean =
+            when {
+                this == null || other == null -> this == other
+                else -> this.compareTo(other) == 0
+            }
+    }
+
+    private fun TabEntryEntity.snapshotForDiff(): EntryDiffSnapshot =
+        EntryDiffSnapshot(
+            title = title,
+            description = description,
+            amount = amount,
+            currency = currency,
+            exchangeRate = exchangeRate,
+            entryDate = entryDate,
+            paidByUserId = paidByUserId,
+            receivedByUserId = receivedByUserId,
+            splitsKey = splitsDiffKey(),
+        )
 }
+
+/**
+ * How the entry is divided: who is in it, on what basis, and with what input value.
+ *
+ * `resolvedAmount` is deliberately *not* part of the key. It is derived (total × distribution), so it
+ * moves whenever the total does — including it made every amount edit also claim the split changed,
+ * on top of the AMOUNT row that already says exactly that.
+ *
+ * Normalised to the persisted scale rather than via `stripTrailingZeros`, which collapses trailing
+ * zeros but not excess precision: the "before" side is read back from a `NUMERIC(19,4)` column while
+ * the "after" side still holds the raw client value, so an unrounded share compared as a different
+ * distribution on every single update.
+ */
+private fun TabEntryEntity.splitsDiffKey(): Set<String> =
+    splits
+        .map { split ->
+            "${split.participantId}|${split.splitType}|" +
+                split.value
+                    .setScale(SPLIT_VALUE_SCALE, RoundingMode.HALF_UP)
+                    .toPlainString()
+        }.toSet()
+
+/** Matches the `scale` on `TabEntrySplitEntity.value`, so a database round-trip cannot shift the key. */
+private const val SPLIT_VALUE_SCALE = 4
 
 private fun EntryType.toEntryKind(): TabGroupEvent.EntryKind =
     when (this) {

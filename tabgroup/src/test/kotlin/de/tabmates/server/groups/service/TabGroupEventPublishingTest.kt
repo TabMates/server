@@ -39,6 +39,7 @@ class TabGroupEventPublishingTest {
     private val applicationEventPublisher = mockk<ApplicationEventPublisher>(relaxed = true)
     private val eventPublisher = mockk<EventPublisher>(relaxed = true)
     private val tabEntrySplitRepository = mockk<TabEntrySplitRepository>(relaxed = true)
+    private val groupActivityService = mockk<GroupActivityService>(relaxed = true)
 
     private val service =
         TabEntryService(
@@ -49,6 +50,7 @@ class TabGroupEventPublishingTest {
             applicationEventPublisher = applicationEventPublisher,
             eventPublisher = eventPublisher,
             tabEntrySplitRepository = tabEntrySplitRepository,
+            groupActivityService = groupActivityService,
         )
 
     private val groupId = UUID.randomUUID()

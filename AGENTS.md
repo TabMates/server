@@ -60,7 +60,8 @@ Abuse-prone unauthenticated endpoints (`register`, `register-anonymous`, `login`
 Tab entry CRUD operations use raw WebSocket (not STOMP) via `TabGroupWebSocketHandler`. Messages use `IncomingWebSocketMessage`/`OutgoingWebSocketMessage` wrappers with a `type` enum discriminator and JSON `payload` string.
 
 - **Incoming types** (`IncomingWebSocketMessageType`): `NEW_TAB_ENTRY`, `UPDATED_TAB_ENTRY`
-- **Outgoing types** (`OutgoingWebSocketMessageType`): `NEW_TAB_ENTRY`, `UPDATED_TAB_ENTRY`, `TAB_ENTRY_DELETED`, `GROUP_METADATA_CHANGED`, `ERROR`
+- **Outgoing types** (`OutgoingWebSocketMessageType`): `NEW_TAB_ENTRY`, `UPDATED_TAB_ENTRY`, `TAB_ENTRY_DELETED`, `GROUP_METADATA_CHANGED`, `ACTIVITY_EVENT`, `ERROR`
+- `ACTIVITY_EVENT` carries a single `ActivityEventDto` — the same shape `GET /api/activity` returns, so the client has one mapper for both. Published as a Spring `ApplicationEvent` from the write site and broadcast by a `@TransactionalEventListener(AFTER_COMMIT)`, like every other listener in the handler.
 - Auth: JWT access token in `Authorization` header during the WebSocket handshake; token expiry is tracked per-session and enforced via scheduled pings.
 - Per-session rate limiting (30 messages/minute) and ping/pong heartbeat (30 s interval, 60 s timeout) are built into the handler.
 
@@ -77,6 +78,14 @@ Offline-first clients sync via `GET /api/sync` (`tabgroup/.../api/controllers/Sy
 - Deltas include soft-deleted tab entries (non-null `deletedAt`); `activeGroupIds` lets clients prune groups they lost access to.
 - **Idempotent creates:** clients may supply the entity ID on create (`NewTabEntryDto.id: TabEntryId?` → optional `tabEntryId` params in `TabEntryService`). If the ID already exists, the create is a no-op returning the existing entity — the primary key doubles as the idempotency key (no separate header/table). Any new mutating endpoint reachable by offline clients must be replay-safe the same way (see `TabEntryCreateIdempotencyTest`).
 - JSON responses ≥ 1 KB are gzip-compressed (`server.compression` in `application.yml`) — mainly for the initial sync snapshot.
+
+### Activity feed
+A second, separate sync surface: `GET /api/activity` (`tabgroup/.../api/controllers/ActivityController.kt`, logic in `GroupActivityService.kt`). Do not fold it into `/api/sync` — the two have different cursor semantics:
+- `/api/sync` reconciles **current state** by id under last-write-wins, so its `updated_at` cursor may safely re-deliver a row.
+- `/api/activity` streams **history** from the append-only `group_activity` table (added in `V18`). Every row must arrive exactly once and in order, so the cursor is `seq` (a `BIGSERIAL`), `since` is an **exclusive** lower bound (`seq > since`), and the client loops pages until `hasMore == false`. `limit` defaults to 200 and is clamped to 500.
+- Scoped to the groups the user **currently** belongs to, and deliberately includes events that predate their join — a new member already sees every past expense and balance.
+- `seq` is assigned at INSERT, not COMMIT, so `GroupActivityService.record` takes a global `pg_advisory_xact_lock` before inserting. Without it a concurrent commit can permanently hide a row from a polling client. Any new write site must go through `record` rather than saving the entity directly.
+- `group_activity` deliberately has **no** foreign keys on `actor_user_id` / `target_user_id` / `tab_entry_id` (only `group_id`, which cascades). See `docs/migrations/V18__add_group_activity.md` for why, and for the two consequences: `PlaceholderClaimService` must remap ids on claim, and `GroupParticipantService.anonymizeOrDeleteParticipant` must scrub the denormalized `target_username` on account deletion.
 
 ## Build & Run
 
