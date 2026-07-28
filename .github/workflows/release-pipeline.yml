@@ -100,7 +100,7 @@ jobs:
       # Only the base image and the handful of RUN steps in the Dockerfile are architecture
       # specific, so this emulates seconds of work, not a build.
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
+        uses: docker/setup-qemu-action@v4
         with:
           platforms: arm64
 
