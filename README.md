@@ -106,6 +106,46 @@ SMTP_PASSWORD=your_smtp_password
 TABMATES_API_KEY=your_api_key
 TABMATES_PUBLIC_BASE_URL=https://your-app-url.com
 
+# Client version gate – blocks out-of-date clients with 426 so they can prompt to update.
+# These three are the whole setup; everything else below has a working default.
+# Deploy with ENABLED=false first, ship clients that send the headers, then flip it.
+TABMATES_CLIENT_VERSION_ENABLED=false
+
+# HMAC key for the per-release build token. Generate with `openssl rand -hex 32`. This is a
+# CI secret, NOT the API key: the API key is shipped inside the app and extractable, so using
+# it here would let anyone who unzips a build mint a token for any version. The app only ever
+# holds the token its CI minted for it. Comma-separated accept-list, newest first – rotate by
+# prepending, ship a release, then drop the old entry.
+TABMATES_CLIENT_BUILD_SECRETS=current_secret,previous_secret
+
+# The hard floor, one global value – the clients are one monorepo with one version stream.
+# Always manual; it is the only value here that can block a user. Raising it blocks everyone
+# below it at once. No-redeploy path: redis-cli SET client_version:min-supported 0.0.19
+TABMATES_MIN_CLIENT=0.0.0
+
+# If the gate misfires, this is the way out – it takes effect within 15s and, unlike the floor,
+# it also stops the token/platform/missing-header rejections:
+#   redis-cli SET client_version:enabled false     # DEL hands control back to the env var above
+#
+# Rollout is measurable, not hopeful: every request is evaluated and counted even while the gate
+# is off. Expose metrics (actuator must not be public) and watch who *would* be blocked:
+#   TABMATES_ACTUATOR_ENDPOINTS=health,metrics
+#   curl localhost:8080/actuator/metrics/tabmates.client_version.check
+
+# The advertised latest version is learned from the client monorepo's release tags, so it
+# needs no upkeep. A tag only counts once it is 24h old, giving Play Store review and staged
+# rollout time to catch up. To advertise sooner: redis-cli SET client_version:latest 0.0.30
+TABMATES_LATEST_CLIENT=0.0.0            # seed/floor only; normally superseded by the feed
+TABMATES_RELEASE_FEED_ENABLED=true
+TABMATES_RELEASE_FEED_URL=https://api.github.com/repos/TabMates/app/releases
+TABMATES_RELEASE_FEED_TOKEN=            # optional; only buys rate-limit headroom
+TABMATES_RELEASE_SETTLE=24h
+TABMATES_RELEASE_POLL=30m
+
+# Where a blocked client is sent. Not a version, so still per platform – but these default to
+# the real destinations in application-production.yml and normally need no override.
+# TABMATES_UPDATE_URL_ANDROID / _WEB / _DESKTOP / _IOS
+
 # Currency exchange (https://currencyapi.com) – used by the daily refresh of
 # currency definitions and exchange rates served from /api/currencies
 CURRENCY_EXCHANGE_API_KEY=your_currencyapi_com_key

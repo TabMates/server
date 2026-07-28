@@ -1,6 +1,7 @@
 package de.tabmates.server.api.security
 
 import de.tabmates.server.user.api.config.ApiKeyFilter
+import de.tabmates.server.user.api.config.ClientVersionFilter
 import de.tabmates.server.user.api.config.JwtAuthFilter
 import jakarta.servlet.DispatcherType
 import org.springframework.beans.factory.annotation.Value
@@ -22,6 +23,7 @@ class SecurityConfig {
     @Bean
     fun filterChain(
         httpSecurity: HttpSecurity,
+        clientVersionFilter: ClientVersionFilter,
         apiKeyFilter: ApiKeyFilter,
         jwtAuthFilter: JwtAuthFilter,
     ): SecurityFilterChain {
@@ -33,9 +35,16 @@ class SecurityConfig {
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
             .authorizeHttpRequests { auth ->
                 auth
-                    .requestMatchers("/actuator/health/**")
+                    // `/actuator/metrics` is what makes the client-version rollout measurable —
+                    // without it `tabmates.client_version.check` answers 401 and step 1 of the
+                    // rollout cannot be run at all. Reachable only when an operator opts in via
+                    // `TABMATES_ACTUATOR_ENDPOINTS` (default: health), and actuator must not be
+                    // exposed to the public internet when they do.
+                    .requestMatchers("/actuator/health/**", "/actuator/metrics/**")
                     .permitAll()
                     .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html")
+                    .permitAll()
+                    .requestMatchers("/api/app-version")
                     .permitAll()
                     .requestMatchers(
                         "/api/auth/change-password",
@@ -54,6 +63,10 @@ class SecurityConfig {
                     .authenticated()
             }.addFilterBefore(apiKeyFilter, UsernamePasswordAuthenticationFilter::class.java)
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter::class.java)
+            // Ahead of the API-key check so an out-of-date client always gets 426 rather than 401.
+            // /api/auth/refresh is not exempt from the version gate, so a blocked client's token
+            // will expire; without this ordering its update dialog would be unreachable.
+            .addFilterBefore(clientVersionFilter, ApiKeyFilter::class.java)
             .exceptionHandling { configurer ->
                 configurer
                     .authenticationEntryPoint(HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
@@ -73,6 +86,10 @@ class SecurityConfig {
     fun jwtAuthFilterRegistration(filter: JwtAuthFilter): FilterRegistrationBean<JwtAuthFilter> =
         FilterRegistrationBean(filter).apply { isEnabled = false }
 
+    @Bean
+    fun clientVersionFilterRegistration(filter: ClientVersionFilter): FilterRegistrationBean<ClientVersionFilter> =
+        FilterRegistrationBean(filter).apply { isEnabled = false }
+
     /**
      * Browser clients (the web app) can only call the API cross-origin when these headers
      * are served. Origins come from `tabmates.cors.allowed-origins` (comma-separated); an
@@ -88,7 +105,19 @@ class SecurityConfig {
             CorsConfiguration().apply {
                 this.allowedOrigins = allowedOrigins.split(",").map { it.trim() }.filter { it.isNotEmpty() }
                 allowedMethods = listOf("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
-                allowedHeaders = listOf("Authorization", "Content-Type", "x-api-key", "cf-turnstile-response")
+                allowedHeaders =
+                    listOf(
+                        "Authorization",
+                        "Content-Type",
+                        "x-api-key",
+                        "cf-turnstile-response",
+                        // Web declares its version but sends no build token — a secret in a browser
+                        // bundle is readable in DevTools.
+                        ClientVersionFilter.VERSION_HEADER,
+                    )
+                // Response headers are hidden from browser JS unless explicitly exposed, so without
+                // this the web client could never see that a newer release exists.
+                exposedHeaders = listOf(ClientVersionFilter.LATEST_VERSION_HEADER)
                 maxAge = 3600
             }
         return UrlBasedCorsConfigurationSource().apply {

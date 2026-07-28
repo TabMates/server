@@ -19,9 +19,18 @@ class ApiKeyFilter(
         private val SKIP_PATHS =
             setOf(
                 "/actuator/health",
+                // Same reasoning as `SecurityConfig`: unreachable unless actuator exposure is
+                // opted into, and it is what the client-version rollout is watched through.
+                "/actuator/metrics",
                 "/v3/api-docs",
                 "/swagger-ui",
+                // Listed separately: the matcher below is exact-or-`/`-prefixed, so `/swagger-ui`
+                // does not cover the `.html` entry point springdoc also serves.
+                "/swagger-ui.html",
                 "/api/auth/verify",
+                // A client blocked by the version gate must be able to read the policy that tells
+                // it how to fix itself, and it may not have a valid key to hand.
+                "/api/app-version",
             )
     }
 
@@ -50,8 +59,11 @@ class ApiKeyFilter(
             return
         }
 
+        // Exact match, or prefix followed by `/`, matching `ClientVersionFilter.isSkipped`. A bare
+        // `startsWith` would hand the key exemption to `/api/app-versions` or `/api/auth/verify-x`
+        // as well.
         val path = request.requestURI
-        if (SKIP_PATHS.any { path.startsWith(it) }) {
+        if (SKIP_PATHS.any { path == it || path.startsWith("$it/") }) {
             filterChain.doFilter(request, response)
             return
         }

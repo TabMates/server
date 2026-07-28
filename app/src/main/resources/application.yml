@@ -96,7 +96,10 @@ management:
   endpoints:
     web:
       exposure:
-        include: "health"
+        # Health only by default. Add "metrics" during a client-version gate rollout to read
+        # tabmates.client_version.check — actuator must not be reachable from the public internet
+        # when you do, so this stays opt-in rather than shipped on.
+        include: ${TABMATES_ACTUATOR_ENDPOINTS:health}
   endpoint:
     health:
       show-details: never
@@ -123,6 +126,10 @@ tabmates:
   currency-api:
     api-key: "${CURRENCY_EXCHANGE_API_KEY}"
     base-url: "https://api.currencyapi.com"
+  client-version:
+    # Off by default; profiles opt in. Version/token shape is still validated at startup when
+    # disabled, so flipping this on cannot fail boot on a typo that has been sitting in config.
+    enabled: false
 
 nginx:
   trusted-ips:

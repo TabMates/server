@@ -38,6 +38,10 @@ spring-boot-starter-websocket = { module = "org.springframework.boot:spring-boot
 
 springdoc-openapi-starter-webmvc-ui = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }
 
+# Metrics. Only the `MeterRegistry` interface is needed in feature modules; the concrete registry
+# comes from `spring-boot-starter-actuator` in `app`. Version is managed by the Spring Boot BOM.
+micrometer-core = { module = "io.micrometer:micrometer-core" }
+
 # JWT
 jakarta-servlet-api = { module = "jakarta.servlet:jakarta.servlet-api", version.ref = "jakarta" }
 jwt-api = { module = "io.jsonwebtoken:jjwt-api", version.ref = "jwt" }
