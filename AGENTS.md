@@ -102,6 +102,24 @@ PRs run two jobs: `ktlintCheck`, and `./gradlew build` (which includes the test 
 
 Convention plugins in `build-logic/` apply shared config. New library modules should apply `tabmates.spring-boot-service`; only `app` applies `tabmates.spring-boot-app`. The version catalog is at `gradle/libs.versions.toml` — add dependencies there, not inline.
 
+### Release (`.github/workflows/release-pipeline.yml`)
+Pushing a `vX.Y.Z` tag builds the jar **on the runner**, packages it with `.github/docker/Dockerfile.release`, pushes `ghcr.io/tabmates/server:vX.Y.Z`, pins the Coolify application to that exact tag via `PATCH /api/v1/applications/{uuid}`, deploys it, and polls `/api/v1/deployments/{uuid}` until the deployment reports `finished`. The image is **arm64 only** — that is what the production host runs, and nothing else pulls it.
+
+**There are two Dockerfiles, and they are not interchangeable:**
+
+| File | Used by | Builds from |
+| --- | --- | --- |
+| `.github/docker/Dockerfile.dev` | dev environment, auto-deploys on every push to `main` | source, compiled on the host |
+| `.github/docker/Dockerfile.release` | `release-pipeline.yml`, tags only | a jar built beforehand by the runner |
+
+The release one compiles nothing on purpose: a Spring Boot jar is architecture-independent, so building it natively and emulating only the packaging keeps an arm64 release at minutes instead of the better part of an hour under QEMU. Building it by hand needs `./gradlew :app:bootJar -PAPP_VERSION=<v>` to have run first, plus the matching `--build-arg APP_VERSION=<v>`. Their runtime halves are duplicated deliberately — change one, change the other, or dev and production stop agreeing on how the server is run.
+
+Both need `gradle.properties` in the build context, because the root build script resolves the version from the `APP_VERSION` property declared there. The context-wide ignore rules live in the repository-root `.dockerignore`; BuildKit only reads that path or `<dockerfile>.dockerignore`, so do not move it back beside the Dockerfiles. The production server only pulls — it no longer compiles anything. Redeploy or roll back by running the workflow manually **from an existing tag**; it refuses to run from a branch, skips the image build, and mints no second GitHub Release.
+
+The version is not hardcoded: the root `build.gradle.kts` reads `-PAPP_VERSION`, which release CI supplies through the Dockerfile's `APP_VERSION` build arg, and `springBoot { buildInfo() }` bakes it into `META-INF/build-info.properties`. `gradle.properties` holds the local fallback. Never set the version directly in a build script.
+
+**Rolling the image back does not roll the schema back.** Flyway is forward-only and migrates at boot, so a release containing a destructive migration is not rollback-safe — check that before tagging, not after.
+
 ### Required Infrastructure
 PostgreSQL, Redis, RabbitMQ. Dev profile (`application-dev.yml`) uses `ddl-auto: update`; production uses `validate`. Each module uses its own **database schema** (e.g., `user_service`, `group_service`, `notification_service`) declared in `@Table` annotations.
 

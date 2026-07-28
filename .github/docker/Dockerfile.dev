@@ -1,4 +1,11 @@
-# Multi-stage Dockerfile for Spring Boot Kotlin application
+# Multi-stage Dockerfile for Spring Boot Kotlin application.
+#
+# This is the self-contained build used by the dev environment, which auto-deploys on every push to
+# main and compiles from source on the host. Coolify's dev application points at this path, so
+# renaming this file means changing that setting too.
+#
+# Tagged releases use Dockerfile.release instead, which packages a jar built beforehand — see
+# .github/workflows/release-pipeline.yml. Keep the runtime stage of the two in step.
 
 # Stage 1: Build stage
 FROM gradle:9.6-jdk21 AS build
@@ -7,7 +14,9 @@ FROM gradle:9.6-jdk21 AS build
 WORKDIR /app
 
 # Copy gradle configuration files
-COPY build.gradle.kts settings.gradle.kts gradlew ./
+# gradle.properties is required, not incidental: the root build script resolves the project version
+# from the APP_VERSION property declared there, and configuration fails outright without it.
+COPY build.gradle.kts settings.gradle.kts gradle.properties gradlew ./
 COPY gradle gradle/
 COPY build-logic build-logic/
 
