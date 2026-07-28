@@ -7,7 +7,9 @@ FROM gradle:9.6-jdk21 AS build
 WORKDIR /app
 
 # Copy gradle configuration files
-COPY build.gradle.kts settings.gradle.kts gradlew ./
+# gradle.properties is required, not incidental: the root build script resolves the project version
+# from the APP_VERSION property declared there, and configuration fails outright without it.
+COPY build.gradle.kts settings.gradle.kts gradle.properties gradlew ./
 COPY gradle gradle/
 COPY build-logic build-logic/
 
