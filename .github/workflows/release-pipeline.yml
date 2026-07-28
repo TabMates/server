@@ -1,0 +1,332 @@
+name: Release Pipeline
+
+# A release tag is the only way a new image gets built. workflow_dispatch is here so a release that
+# is already in the registry can be redeployed or rolled back to without cutting a new tag — but it
+# must be run against a tag, so production can never be pointed at a version that was never
+# released. Running it from a branch fails in resolve-version.
+on:
+  push:
+    tags:
+      # Releases are vX.Y.Z. Anything else pushed as a tag is not a release, and letting it through
+      # here would publish an image claiming a version that does not exist.
+      - 'v*'
+  workflow_dispatch:
+
+env:
+  # The Coolify instance itself is configured entirely through secrets — see the deploy job. Only
+  # the image name lives here, because it is derived from this repository and is not sensitive.
+  IMAGE: ghcr.io/tabmates/server
+
+# Two releases deploying at once would race each other's PATCH — the second could re-point the
+# application while the first is still pulling. Queue them rather than cancel: a cancelled deploy
+# job leaves the application pinned to a tag it never actually deployed.
+concurrency:
+  group: server-release
+  cancel-in-progress: false
+
+jobs:
+  # One version, resolved once and handed to every job below. Resolving it per job is how the image
+  # tag and the version baked into the jar drift apart.
+  resolve-version:
+    name: Resolve version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      tag: ${{ steps.resolve.outputs.tag }}
+    steps:
+      - name: Resolve version
+        id: resolve
+        run: |
+          # "Use workflow from" offers branches as well as tags, and a branch is not a release.
+          # Refusing here is the whole reason a redeploy cannot claim an unreleased version.
+          if [[ "$GITHUB_REF" != refs/tags/* ]]; then
+            echo "::error::Run this workflow from a release tag, not '$GITHUB_REF'."
+            exit 1
+          fi
+          TAG="${GITHUB_REF#refs/tags/}"
+          VERSION="${TAG#v}"
+          # This single number becomes the image tag, the Gradle version, and the build.version the
+          # running server reports. A tag that is not vX.Y.Z would silently produce an image whose
+          # name and contents disagree.
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Resolved version '$VERSION' (from tag '$TAG') is not vX.Y.Z."
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+  build-and-push:
+    name: Build & push image
+    # Tag push only. A manual run redeploys an image that already exists; rebuilding it would
+    # overwrite a released tag with a fresh build of the same source, which is exactly the mutable
+    # artifact this pipeline exists to replace.
+    if: github.event_name == 'push'
+    needs: [resolve-version]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java 21 (Temurin)
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          # Reads the cache the PR workflow wrote on main. A tag build must not write it back —
+          # its inputs are the same as main's, so it would only churn the entry.
+          cache-read-only: true
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      # The jar is built here rather than inside the image because the production host is arm64:
+      # emulating a Kotlin compile under QEMU costs the better part of an hour, while the jar itself
+      # is architecture-independent. See the comment at the top of the Dockerfile.
+      - name: Build jar
+        run: ./gradlew :app:bootJar -PAPP_VERSION=$APP_VERSION --no-daemon --stacktrace
+        env:
+          APP_VERSION: ${{ needs.resolve-version.outputs.version }}
+
+      # Only the base image and the handful of RUN steps in the Dockerfile are architecture
+      # specific, so this emulates seconds of work, not a build.
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          # Not Dockerfile.dev — that one builds from source and belongs to the dev environment,
+          # which auto-deploys on every push to main.
+          file: .github/docker/Dockerfile.release
+          # The Coolify host is arm64, and it is the only machine that ever pulls this image.
+          # Building amd64 as well would double the push for an artifact nothing runs.
+          platforms: linux/arm64
+          push: true
+          # No `latest`. A floating tag is the drift this pipeline exists to remove — Coolify is
+          # pointed at one exact version and nothing else.
+          tags: ${{ env.IMAGE }}:${{ needs.resolve-version.outputs.tag }}
+          build-args: |
+            APP_VERSION=${{ needs.resolve-version.outputs.version }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.resolve-version.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          # No registry cache: the only layers left are an apk install and a chown. What used to be
+          # worth caching is the Gradle build, and setup-gradle already handles that.
+
+  deploy:
+    name: Deploy to Coolify
+    needs: [resolve-version, build-and-push]
+    # build-and-push is skipped on the redeploy path, and a skipped `needs` skips this job too by
+    # default. Run whenever nothing actually failed.
+    if: ${{ !cancelled() && !failure() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    permissions:
+      contents: read
+      packages: read
+
+    env:
+      TAG: ${{ needs.resolve-version.outputs.tag }}
+      # Origin of the Coolify instance, no trailing slash and no /api/v1 — the paths below add it.
+      COOLIFY_URL: ${{ secrets.COOLIFY_URL }}
+      # Needs both `write` and `deploy` permissions: the PATCH below updates the application, which
+      # a deploy-only token 403s on, and the POST after it triggers the deployment, which a
+      # write-only token cannot do. Neither `root` nor `read:sensitive` is required.
+      COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+      APP_UUID: ${{ secrets.COOLIFY_APP_UUID }}
+
+    steps:
+      # An unset secret is the dangerous case: curl against an empty URL fails with a generic parse
+      # error a hundred lines into the job, long after the release looked like it was working.
+      - name: Check Coolify secrets are present
+        run: |
+          for name in COOLIFY_URL COOLIFY_TOKEN APP_UUID; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Secret for $name is not set on this repository."
+              exit 1
+            fi
+          done
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Matters on the redeploy path. Pointing the application at a tag that was never pushed would
+      # otherwise only surface as a failed `docker pull` on the server — after production has
+      # already been re-pointed at it.
+      - name: Verify image exists
+        run: |
+          if ! docker manifest inspect "$IMAGE:$TAG" > /dev/null 2>&1; then
+            echo "::error::$IMAGE:$TAG is not in the registry. Nothing to deploy."
+            exit 1
+          fi
+
+      - name: Pin Coolify to this tag
+        run: |
+          # Both fields are sent so the call is idempotent even if the application was reconfigured
+          # by hand between releases.
+          curl -fsS --retry 3 --retry-connrefused \
+            -X PATCH "$COOLIFY_URL/api/v1/applications/$APP_UUID" \
+            -H "Authorization: Bearer $COOLIFY_TOKEN" \
+            -H 'Content-Type: application/json' \
+            -d "$(jq -nc --arg name "$IMAGE" --arg tag "$TAG" \
+                    '{docker_registry_image_name: $name, docker_registry_image_tag: $tag}')" \
+            > /dev/null
+          echo "Coolify application pinned to $IMAGE:$TAG"
+
+      - name: Trigger deployment
+        id: trigger
+        run: |
+          # force=false is the default; it is spelled out because it is the difference between a
+          # deploy and a no-cache rebuild, and this pipeline never wants the latter — the image is
+          # already built and pushed by the time we get here.
+          DEPLOY_URL="$COOLIFY_URL/api/v1/deploy?uuid=$APP_UUID&force=false"
+
+          # Coolify's own docs call this endpoint with GET while its OpenAPI spec declares POST —
+          # which one an instance answers depends on its version. Trying both beats pinning the
+          # release pipeline to one Coolify release. Deliberately not retried beyond that, unlike
+          # the PATCH above: a retry firing after the first request actually landed queues a second
+          # deployment whose uuid this job never sees.
+          call() {
+            curl -sS -X "$1" "$DEPLOY_URL" \
+              -H "Authorization: Bearer $COOLIFY_TOKEN" \
+              -w '\n%{http_code}'
+          }
+          RESULT=$(call POST)
+          CODE=$(echo "$RESULT" | tail -n1)
+          if [[ "$CODE" == "405" ]]; then
+            echo "POST not allowed on this Coolify version — retrying as GET."
+            RESULT=$(call GET)
+            CODE=$(echo "$RESULT" | tail -n1)
+          fi
+          RESPONSE=$(echo "$RESULT" | sed '$d')
+          if [[ "$CODE" != "200" && "$CODE" != "201" ]]; then
+            echo "::error::Coolify returned HTTP $CODE: $RESPONSE"
+            exit 1
+          fi
+          DEPLOYMENT_UUID=$(echo "$RESPONSE" | jq -r '.deployments[0].deployment_uuid // empty' 2>/dev/null || true)
+          # A 200 with no deployment in it means Coolify took the request and queued nothing —
+          # usually a wrong uuid. Without this check the wait step would poll a null forever.
+          if [[ -z "$DEPLOYMENT_UUID" ]]; then
+            echo "::error::Coolify returned no deployment uuid: $RESPONSE"
+            exit 1
+          fi
+          echo "deployment_uuid=$DEPLOYMENT_UUID" >> "$GITHUB_OUTPUT"
+
+      # /deploy returns 200 the moment the deployment is *queued*, so without this the job goes
+      # green while the server is still pulling — or while it is failing to.
+      - name: Wait for deployment
+        env:
+          DEPLOYMENT_UUID: ${{ steps.trigger.outputs.deployment_uuid }}
+        run: |
+          STATUS="unknown"
+          for _ in $(seq 90); do
+            # `|| true`: steps run under `bash -eo pipefail`, so without it a single network blip
+            # during the poll would fail the release *after* the deployment was already triggered.
+            RESPONSE=$(curl -fsS "$COOLIFY_URL/api/v1/deployments/$DEPLOYMENT_UUID" \
+              -H "Authorization: Bearer $COOLIFY_TOKEN" || true)
+            STATUS=$(echo "$RESPONSE" | jq -r '.status // empty' 2>/dev/null || true)
+            STATUS=${STATUS:-unreachable}
+            case "$STATUS" in
+              finished)
+                echo "Deployment finished — $IMAGE:$TAG is live."
+                exit 0
+                ;;
+              failed | cancelled-by-user)
+                # Not printing the URL: it is a secret now, so it would render as *** anyway.
+                echo "::error::Deployment $DEPLOYMENT_UUID ended as '$STATUS'. See its logs in Coolify."
+                exit 1
+                ;;
+            esac
+            echo "waiting — status: $STATUS"
+            sleep 10
+          done
+          echo "::error::Deployment $DEPLOYMENT_UUID still '$STATUS' after 15 minutes."
+          exit 1
+
+  release:
+    name: GitHub Release
+    # Push only: a redeploy of v0.9.0 must not mint a second Release for a tag that already has one.
+    needs: [resolve-version, deploy]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+
+    steps:
+      # Same changelog setup as the client app's release workflow, against the same label set.
+      - name: Build Changelog
+        id: github_release
+        uses: mikepenz/release-changelog-builder-action@v6
+        with:
+          configurationJson: |
+            {
+              "categories": [
+                {
+                  "title": "## 🚀 New Features",
+                  "labels": [
+                    "feature"
+                  ]
+                },
+                {
+                  "title": "## 🐛 Bugs fixed",
+                  "labels": [
+                    "bug"
+                  ]
+                },
+                {
+                  "title": "## 🧪 Updated Translations",
+                  "labels": [
+                    "translations"
+                  ]
+                },
+                {
+                  "title": "## 💬 Minor Changes",
+                  "labels": [
+                    "cleanup / restructuring",
+                    "dependencies"
+                  ]
+                }
+              ],
+              "pr_template": "- #{{TITLE}} by @#{{AUTHOR}} in ##{{NUMBER}}"
+            }
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Not a prerelease, unlike the client: a server tag that reaches this job is already serving
+      # production traffic.
+      - name: Create GitHub Release
+        uses: mikepenz/action-gh-release@v3
+        with:
+          body: ${{ steps.github_release.outputs.changelog }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
