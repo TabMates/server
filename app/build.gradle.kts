@@ -21,4 +21,6 @@ dependencies {
     implementation(libs.spring.boot.flyway)
     runtimeOnly(libs.flyway.postgresql)
     runtimeOnly(libs.postgresql)
+
+    testImplementation(libs.mockk.test)
 }

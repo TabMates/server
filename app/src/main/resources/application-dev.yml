@@ -13,6 +13,14 @@ jwt:
 nginx:
   require-proxy: false
 
+management:
+  endpoints:
+    web:
+      exposure:
+        # Metrics on locally so the client-version counter is inspectable while wiring a client:
+        # curl localhost:8080/actuator/metrics/tabmates.client_version.check
+        include: "health,metrics"
+
 tabmates:
   api-key: "dev-api-key"
   # Public web host where users land (deep links + emailed verify/reset links). Decoupled
@@ -30,6 +38,23 @@ tabmates:
   cors:
     # Lets the web app (dev server origin) call the API directly in the browser.
     allowed-origins: "http://localhost:8081"
+  client-version:
+    # On in dev with a floor of 0.0.0: nothing is ever blocked, but the header, platform/origin
+    # binding and HMAC paths are all exercised locally, so a client that wires the build token
+    # wrongly fails here rather than on deploy day.
+    enabled: true
+    build-secrets: "dev-client-secret"
+    min-supported: "0.0.0"
+    # Fixed seed rather than a learned value: the release feed stays off in dev so local runs make
+    # no outbound calls and behave deterministically.
+    latest: "0.0.22"
+    release-feed:
+      enabled: false
+    update-urls:
+      android: "https://play.google.com/store/apps/details?id=de.tabmates.androidapp"
+      web: "http://localhost:8081"
+      desktop: "https://github.com/TabMates/app/releases/latest"
+      ios: "https://github.com/TabMates/app/releases/latest"
 
 firebase:
   credentials-path: "classpath:firebase-credentials/tabmates-firebase-adminsdk.json"

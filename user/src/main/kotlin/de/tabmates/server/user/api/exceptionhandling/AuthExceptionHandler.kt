@@ -7,6 +7,7 @@ import de.tabmates.server.user.domain.exception.InvalidCredentialsException
 import de.tabmates.server.user.domain.exception.RateLimitException
 import de.tabmates.server.user.domain.exception.SameEmailException
 import de.tabmates.server.user.domain.exception.SamePasswordException
+import de.tabmates.server.user.domain.exception.UnknownClientPlatformException
 import de.tabmates.server.user.domain.exception.UserAlreadyExistsException
 import de.tabmates.server.user.domain.exception.UserNotAnonymousException
 import de.tabmates.server.user.domain.exception.UserNotFoundException
@@ -96,6 +97,14 @@ class AuthExceptionHandler {
     fun onRateLimitExceeded(e: RateLimitException) =
         mapOf(
             "code" to "RATE_LIMIT_EXCEEDED",
+            "message" to e.message,
+        )
+
+    @ExceptionHandler(UnknownClientPlatformException::class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    fun onUnknownClientPlatform(e: UnknownClientPlatformException) =
+        mapOf(
+            "code" to "INVALID_PLATFORM",
             "message" to e.message,
         )
 

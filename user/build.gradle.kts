@@ -13,6 +13,9 @@ dependencies {
     implementation(libs.spring.boot.starter.validation)
     implementation(libs.spring.boot.starter.web)
 
+    // Interface only — the registry that backs it is contributed by actuator in `app`.
+    implementation(libs.micrometer.core)
+
     implementation(libs.jwt.api)
     runtimeOnly(libs.jwt.impl)
     runtimeOnly(libs.jwt.jackson)
