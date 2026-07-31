@@ -42,7 +42,7 @@ class AuthService(
     private val emailVerificationService: EmailVerificationService,
     private val eventPublisher: EventPublisher,
 ) {
-    private val registeredUserRefreshTokenValidity = 30.days
+    private val registeredUserRefreshTokenValidity = 60.days
     private val anonymousUserRefreshTokenValidity = 365.days
     private val logger = LoggerFactory.getLogger(javaClass)
 
