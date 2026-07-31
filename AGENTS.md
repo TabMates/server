@@ -12,12 +12,12 @@ common/       → Shared types, events, JWT service, RabbitMQ config, exception 
 user/         → Auth (register/login/anonymous), JWT filter, API key filter, rate limiting, email verification, password reset, user profile (change username/password)
 tabgroup/     → Groups (with title+description), expenses (TabEntry with history), splits, WebSocket real-time updates
 notification/ → Email sending via Thymeleaf templates + push notifications via Firebase (FCM); listens to user events AND tabgroup events; device token management
-build-logic/  → Gradle convention plugins (tabmates.kotlin-common, tabmates.spring-boot-service, tabmates.spring-boot-app)
+build-logic/  → Gradle convention plugins (tabmates.kotlin-common, tabmates.ktlint, tabmates.spring-boot-service, tabmates.spring-boot-app)
 ```
 
 **Dependency flow:** `app` depends on all modules; `user`, `tabgroup`, `notification` depend on `common`. Feature modules never depend on each other — they communicate via RabbitMQ events defined in `common/`.
 
-> **Note:** Jackson 3 is in use (`tools.jackson.*` imports), not Jackson 2 (`com.fasterxml.jackson`).
+> **Note:** Jackson 3 is in use — core and databind import from `tools.jackson.*`, not `com.fasterxml.jackson.databind`/`.core`. **Annotations are the exception:** Jackson 3 kept them at `com.fasterxml.jackson.annotation.*` (`@JsonTypeInfo`, `@JsonSubTypes`), so those imports are correct and must not be "fixed".
 
 ## Key Conventions
 
@@ -29,7 +29,7 @@ Each feature module follows `api/ → service/ → domain/ → infra/`:
 - **`domain/model/`** – Pure Kotlin data classes (no JPA annotations)
 - **`domain/exception/`** – Domain-specific exceptions
 - **`infra/database/entities/`** – JPA `@Entity` classes (mutable `var` properties, nullable `id`)
-- **`infra/database/mappers/`** – Extension functions `Entity.toDomainModel()`
+- **`infra/database/mappers/`** – Extension functions named after the target type, `Entity.to<DomainType>()` (`GroupEntity.toGroup()`, `RegisteredUserEntity.toUser()`, `TabEntryEntity.toTabEntry()`) — grouped per aggregate in `<Thing>Mappers.kt`
 - **`infra/database/repositories/`** – Spring Data JPA repositories
 - **Other `infra/` sub-packages as needed** – `infra/messaging/` (RabbitMQ listeners), `infra/api/` (external HTTP clients, e.g. `CurrencyApiClient`), `infra/snapshot/`, `infra/converters/`, `infra/config/`; request validation lives in `api/validation/`
 
@@ -129,9 +129,12 @@ A second, separate sync surface: `GET /api/activity` (`tabgroup/.../api/controll
 ```bash
 ./gradlew build                                       # Full build + tests + ktlint check
 ./gradlew test                                        # Tests only
+./gradlew :tabgroup:test                              # One module's tests
+./gradlew :tabgroup:compileKotlin                     # Compile one module
 ./gradlew :app:bootRun --args='--spring.profiles.active=dev'  # Run with dev profile (relaxed rate limits, ddl-auto=update)
 ./gradlew ktlintCheck                                 # Lint only
 ./gradlew ktlintFormat                                # Auto-format
+./gradlew clean build 2>&1 | bash .github/check-compiler-warnings.sh  # CI's warnings gate
 ```
 
 ### CI (`.github/workflows/pr-build.yml`)
@@ -173,4 +176,59 @@ PostgreSQL, Redis, RabbitMQ. Dev profile (`application-dev.yml`) uses `ddl-auto:
 - `app` tests exist only for what cannot be checked anywhere else — `ClientVersionGateOrderingTest` assembles the real `SecurityFilterChain` and pushes requests through it, because filter *order* is invisible to a unit test of any single filter. Keep logic tests in their own module.
 - Filters and interceptors are tested without a Spring context: instantiate the class directly and drive it with `MockHttpServletRequest`/`MockHttpServletResponse`/`MockFilterChain` (see `ApiKeyFilterTest`, `ClientVersionFilterTest`).
 - Shared test infrastructure (JUnit 5, MockK, Spring Test) comes from build-logic; module-specific test dependencies go in that module's `build.gradle.kts` (see `tabgroup/build.gradle.kts`: `testImplementation(libs.mockk.test)`).
+
+## Adding a New Module
+
+1. Create `{name}/src/main/kotlin/de/tabmates/server/{package}/` with the `api/ → service/ → domain/ → infra/` layout, and add the module to `settings.gradle.kts`.
+2. Apply `tabmates.spring-boot-service` in its `build.gradle.kts`. Only `app` applies `tabmates.spring-boot-app`. Never configure Spring/Kotlin by hand.
+3. Depend on `common` only — never on another feature module. Add `app`'s dependency on the new module so it is component-scanned.
+4. Give the module its own database schema (`{name}_service`) and declare it in every `@Table`; ship the schema and its tables as a Flyway migration plus a companion doc (see the `new-migration` skill).
+5. Cross-module reactions go through a RabbitMQ event in `common/domain/events/` (see the `new-event` skill), never a direct call.
+6. Add tests in `{name}/src/test/kotlin/`; module-specific test dependencies go in that module's `build.gradle.kts`.
+7. Run `./gradlew ktlintFormat` and `./gradlew build` before opening a PR.
+
+## Rules
+
+- **Keep this file updated.** Whenever the architecture, tech stack, or project structure changes — a new module, a new convention plugin, a swapped library, a changed layer rule, a new security surface — update `AGENTS.md` in the same change.
+- Never let a feature module depend on another feature module; shared types go to `common/`, cross-module reactions go through RabbitMQ.
+- Never let a JPA `@Entity` or a repository type escape `infra/database/`; map to the domain model at the boundary.
+- Never put JPA annotations on a `domain/model/` class — domain models are pure Kotlin.
+- Never use raw `UUID` where a domain typealias exists (`UserId`, `GroupId`, `TabEntryId`, …).
+- Never use Jackson 2 core/databind (`com.fasterxml.jackson.databind`/`.core`); this project is on Jackson 3 (`tools.jackson.*`). Annotations stay `com.fasterxml.jackson.annotation.*`.
+- Never hardcode a dependency version; everything goes through `gradle/libs.versions.toml`.
+- Never edit or renumber an applied Flyway migration — checksums are validated in production.
+- Never fire a side effect (event, push, broadcast, email) inside a transaction that may roll back; use `@TransactionalEventListener(AFTER_COMMIT)`.
+- Never introduce a new compiler warning; CI diffs against `.github/compiler-warnings-baseline.txt`.
+- Never commit `REVIEW(` comments left over from a code review.
+
+## Agent Tooling Layout
+
+This repo is set up for **Claude Code** and **opencode**. Both read the same skills and the same reviewer brief — opencode loads `.claude/skills/<name>/SKILL.md` for Claude Code compatibility, so the skills are written once.
+
+```
+.claude/
+  skills/<name>/SKILL.md          # shared by both tools — new-event, new-migration, run-server, code-review
+  skills/code-review/
+    SKILL.md                      # orchestrator workflow
+    reviewer-instructions.md      # canonical reviewer brief (single source of truth)
+  agents/code-reviewer.md         # Claude Code subagent (thin wrapper)
+.opencode/
+  agents/code-reviewer.md         # opencode subagent (thin wrapper)
+  commands/code-review.md         # opencode /code-review slash command
+```
+
+| | Claude Code | opencode |
+|---|---|---|
+| Skills | `.claude/skills/` (native) | `.claude/skills/` (compat loader) |
+| Reviewer agent | `.claude/agents/code-reviewer.md` | `.opencode/agents/code-reviewer.md` |
+| Run a review | `/code-review [base]` (skill) | `/code-review [base]` (command, `subtask: true`) |
+
+The reviewer runs in a fresh context so the review is not biased by the conversation that produced the change. It may only *insert* `REVIEW(🔴|🟡|🔵|❓)` comment lines — never edit code, never touch a migration file, never run Gradle or the server. Findings are removed before commit:
+
+```bash
+grep -rn "REVIEW(" --include="*.kt" --include="*.kts" --include="*.toml" --include="*.sql" \
+  --include="*.yml" --include="*.md" --exclude-dir=build --exclude-dir=.git .
+```
+
+Never add a `.opencode/skills/` copy of an existing skill — it forks the source of truth. Add skills under `.claude/skills/` only.
 
