@@ -8,7 +8,7 @@ spring:
     baseline-version: 1
 
 jwt:
-  expiration-minutes: 15
+  expiration-minutes: 10
 
 nginx:
   require-proxy: true
