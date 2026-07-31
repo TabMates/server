@@ -17,14 +17,38 @@ enum class OutgoingWebSocketMessageType {
      */
     ACTIVITY_EVENT,
     ERROR,
+
+    /**
+     * Positive acknowledgement of one inbound write, unicast to the originating session only.
+     *
+     * Payload is the canonical `TabEntryDto`, the same shape [NEW_TAB_ENTRY] carries, so the
+     * client applies the server's ids and clears its outbox row from a single frame. Always sent
+     * *after* the group broadcast, so a client that drops its pending write on the ack has already
+     * applied the entity.
+     */
+    ACK,
 }
 
 data class IncomingWebSocketMessage(
     val type: IncomingWebSocketMessageType,
     val payload: String,
+    /**
+     * Client-generated correlation id, **required**. Every write is acknowledged with
+     * [OutgoingWebSocketMessageType.ACK] carrying this id, and any error raised while handling the
+     * write echoes it back, so the client can attribute the verdict to the pending write that
+     * caused it and hold that write until it has one. An envelope without it fails to deserialize
+     * and is answered with `INVALID_JSON`.
+     */
+    val requestId: String,
 )
 
 data class OutgoingWebSocketMessage(
     val type: OutgoingWebSocketMessageType,
     val payload: String,
+    /**
+     * Set on frames that answer one specific request ([OutgoingWebSocketMessageType.ACK] and the
+     * errors raised while handling it). Null on broadcasts and on the two errors raised before the
+     * envelope is parsed, which have no request to point at.
+     */
+    val requestId: String? = null,
 )
