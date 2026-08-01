@@ -464,6 +464,17 @@ class TabEntryService(
         )
     }
 
+    /**
+     * Reads one entry by id, soft-deleted rows included. Used by the websocket replay path, which
+     * has to answer a retried write with the entry's *current* state — a copy frozen when the write
+     * first landed would push the client back to a version someone else has since edited past.
+     */
+    @Transactional(readOnly = true)
+    fun getTabEntry(tabEntryId: TabEntryId): TabEntry? =
+        tabEntryRepository
+            .findByIdOrNull(tabEntryId)
+            ?.toTabEntry()
+
     @Deprecated(message = "This was just the first version, the new method should be pageable.")
     fun getTabEntryHistory(tabEntryId: TabEntryId): List<TabEntryHistory> {
         tabEntryRepository.findByIdOrNull(tabEntryId)
