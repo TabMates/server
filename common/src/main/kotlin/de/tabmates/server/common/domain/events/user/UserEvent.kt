@@ -55,11 +55,28 @@ sealed class UserEvent(
         override val eventKey: String = UserEventConstants.USER_USERNAME_UPDATED,
     ) : UserEvent(), TabMatesEvent
 
-    data class AnonymousToRegisteredMigrated(
+    /**
+     * A guest asked to become a registered account. Nothing about the account has changed yet —
+     * the address is unproven, so this only carries the token whose redemption performs the
+     * migration. See [AnonymousToRegisteredMigrated] for the event that fires once it is redeemed.
+     */
+    data class RequestAnonymousMigration(
         val userId: UserId,
         val email: String,
         val username: String,
         val verificationToken: String,
+        override val eventKey: String = UserEventConstants.USER_REQUEST_ANONYMOUS_MIGRATION,
+    ) : UserEvent(), TabMatesEvent
+
+    /**
+     * The migration actually happened: the user id now belongs to a registered, email-verified
+     * account. Carries no token — the address was proven before this point, which is the whole
+     * reason the flow is split in two.
+     */
+    data class AnonymousToRegisteredMigrated(
+        val userId: UserId,
+        val email: String,
+        val username: String,
         override val eventKey: String = UserEventConstants.USER_ANONYMOUS_TO_REGISTERED_MIGRATED,
     ) : UserEvent(), TabMatesEvent
 

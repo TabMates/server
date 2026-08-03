@@ -23,10 +23,10 @@ class EmailRateLimiter(
         DefaultRedisScript(script, List::class.java as Class<List<Long>>)
     }
 
-    fun withRateLimit(
+    fun <T> withRateLimit(
         email: String,
-        action: () -> Unit,
-    ) {
+        action: () -> T,
+    ): T {
         val normalizedEmail = email.lowercase().trim()
         val rateLimitKey = "$EMAIL_RATE_LIMIT_PREFIX:$normalizedEmail"
         val attemptCountKey = "$EMAIL_ATTEMPT_COUNT_PREFIX:$normalizedEmail"
@@ -44,7 +44,7 @@ class EmailRateLimiter(
             throw RateLimitException(resetsInSeconds = ttl)
         }
 
-        action()
+        return action()
     }
 
     companion object {

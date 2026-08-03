@@ -31,6 +31,7 @@ import java.time.Instant
 import java.util.Optional
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class UserProfileServiceTest {
     private val registeredUserRepository = mockk<RegisteredUserRepository>(relaxed = true)
@@ -39,6 +40,7 @@ class UserProfileServiceTest {
     private val emailVerificationTokenRepository = mockk<EmailVerificationTokenRepository>(relaxed = true)
     private val passwordResetTokenRepository = mockk<PasswordResetTokenRepository>(relaxed = true)
     private val emailVerificationService = mockk<EmailVerificationService>(relaxed = true)
+    private val accountMigrationService = mockk<AccountMigrationService>(relaxed = true)
     private val passwordEncoder = mockk<PasswordEncoder>(relaxed = true)
     private val eventPublisher = mockk<EventPublisher>(relaxed = true)
     private val pendingUserDeletionRepository = mockk<PendingUserDeletionRepository>(relaxed = true)
@@ -53,6 +55,7 @@ class UserProfileServiceTest {
             passwordResetTokenRepository = passwordResetTokenRepository,
             pendingUserDeletionRepository = pendingUserDeletionRepository,
             emailVerificationService = emailVerificationService,
+            accountMigrationService = accountMigrationService,
             passwordEncoder = passwordEncoder,
             eventPublisher = eventPublisher,
             applicationEventPublisher = applicationEventPublisher,
@@ -256,6 +259,8 @@ class UserProfileServiceTest {
         service.deleteAccount(userId = userId, password = null)
 
         verify(exactly = 1) { refreshTokenRepository.deleteByUserId(userId) }
+        // Without this, a migration link still in the inbox would re-create the deleted account.
+        verify(exactly = 1) { accountMigrationService.deletePendingMigration(userId) }
         verify(exactly = 1) { anonymousUserRepository.delete(anonymousUser) }
         verify(exactly = 0) { emailVerificationTokenRepository.deleteByUser(any()) }
         verify(exactly = 0) { passwordResetTokenRepository.deleteByUser(any()) }
@@ -265,6 +270,52 @@ class UserProfileServiceTest {
                 UserDeletionCommittedEvent(userId = userId, username = "ghost"),
             )
         }
+    }
+
+    @Test
+    fun `getUserWithPendingEmail reports a registered user's outstanding email change`() {
+        val user = registeredUser().apply { pendingEmail = "new@example.com" }
+        every { registeredUserRepository.findById(userId) } returns Optional.of(user)
+
+        val result = service.getUserWithPendingEmail(userId)
+
+        assertEquals(userId, result.user.id)
+        assertEquals("old@example.com", result.user.email)
+        assertEquals("new@example.com", result.pendingEmail)
+        assertEquals(UserType.REGISTERED, result.user.userType)
+        verify(exactly = 0) { accountMigrationService.pendingEmailFor(any()) }
+    }
+
+    @Test
+    fun `getUserWithPendingEmail reports a guest's outstanding migration`() {
+        every { registeredUserRepository.findById(userId) } returns Optional.empty()
+        every { anonymousUserRepository.findById(userId) } returns
+            Optional.of(AnonymousUserEntity(id = userId, username = "ghost"))
+        every { accountMigrationService.pendingEmailFor(userId) } returns "new@example.com"
+
+        val result = service.getUserWithPendingEmail(userId)
+
+        assertEquals(UserType.ANONYMOUS, result.user.userType)
+        assertNull(result.user.email)
+        assertEquals("new@example.com", result.pendingEmail)
+    }
+
+    @Test
+    fun `getUserWithPendingEmail reports no pending email when nothing is outstanding`() {
+        every { registeredUserRepository.findById(userId) } returns Optional.empty()
+        every { anonymousUserRepository.findById(userId) } returns
+            Optional.of(AnonymousUserEntity(id = userId, username = "ghost"))
+        every { accountMigrationService.pendingEmailFor(userId) } returns null
+
+        assertNull(service.getUserWithPendingEmail(userId).pendingEmail)
+    }
+
+    @Test
+    fun `getUserWithPendingEmail throws when the user exists in neither table`() {
+        every { registeredUserRepository.findById(userId) } returns Optional.empty()
+        every { anonymousUserRepository.findById(userId) } returns Optional.empty()
+
+        assertThrows<UserNotFoundException> { service.getUserWithPendingEmail(userId) }
     }
 
     @Test

@@ -11,25 +11,31 @@ import de.tabmates.server.user.api.dto.DeleteAccountRequest
 import de.tabmates.server.user.api.dto.EmailRequest
 import de.tabmates.server.user.api.dto.LoginRequest
 import de.tabmates.server.user.api.dto.MigrateToRegisteredRequest
+import de.tabmates.server.user.api.dto.PendingMigrationDto
 import de.tabmates.server.user.api.dto.RefreshRequest
 import de.tabmates.server.user.api.dto.RegisterAnonymousRequest
 import de.tabmates.server.user.api.dto.RegisterRequest
 import de.tabmates.server.user.api.dto.ResetPasswordRequest
 import de.tabmates.server.user.api.dto.UserDto
+import de.tabmates.server.user.api.dto.UserWithPendingEmailDto
 import de.tabmates.server.user.api.mappers.toAuthenticatedUserDto
 import de.tabmates.server.user.api.mappers.toUserDto
+import de.tabmates.server.user.api.mappers.toUserWithPendingEmailDto
 import de.tabmates.server.user.infra.ratelimiting.EmailRateLimiter
+import de.tabmates.server.user.service.AccountMigrationService
 import de.tabmates.server.user.service.AuthService
 import de.tabmates.server.user.service.EmailVerificationService
 import de.tabmates.server.user.service.PasswordResetService
 import de.tabmates.server.user.service.UserProfileService
 import jakarta.validation.Valid
+import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
+import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import java.util.concurrent.TimeUnit
 
@@ -41,6 +47,7 @@ class AuthController(
     private val passwordResetService: PasswordResetService,
     private val emailRateLimiter: EmailRateLimiter,
     private val userProfileService: UserProfileService,
+    private val accountMigrationService: AccountMigrationService,
 ) {
     @PostMapping("/register")
     @IpRateLimit(
@@ -76,7 +83,14 @@ class AuthController(
             ).toAuthenticatedUserDto()
     }
 
+    /**
+     * Asks for the caller's guest account to become a registered one. This only mails a
+     * confirmation link — the migration happens when that link is redeemed through
+     * [verifyEmail], so a mistyped address costs a re-submit rather than the account. Re-posting
+     * is the resend path.
+     */
     @PostMapping("/migrate-to-registered")
+    @ResponseStatus(HttpStatus.ACCEPTED)
     @IpRateLimit(
         requests = 10,
         duration = 1L,
@@ -84,13 +98,17 @@ class AuthController(
     )
     fun migrateAnonymous(
         @Valid @RequestBody body: MigrateToRegisteredRequest,
-    ): UserDto {
-        return authService
-            .migrateAnonymousToRegistered(
-                userId = requestedUserId,
-                email = body.email,
-                password = body.password,
-            ).toUserDto()
+    ): PendingMigrationDto {
+        return emailRateLimiter.withRateLimit(email = body.email) {
+            PendingMigrationDto(
+                pendingEmail =
+                    accountMigrationService.requestMigration(
+                        userId = requestedUserId,
+                        email = body.email,
+                        password = body.password,
+                    ),
+            )
+        }
     }
 
     @PostMapping("/login")
@@ -229,6 +247,16 @@ class AuthController(
                 password = body.password,
             )
         }
+    }
+
+    /**
+     * The caller's own account. Clients read this on resume to pick up a change confirmed on
+     * another device — most importantly a guest-to-registered migration, which flips `userType`
+     * without the session noticing.
+     */
+    @GetMapping("/account")
+    fun getAccount(): UserWithPendingEmailDto {
+        return userProfileService.getUserWithPendingEmail(userId = requestedUserId).toUserWithPendingEmailDto()
     }
 
     @DeleteMapping("/account")

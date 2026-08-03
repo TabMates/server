@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{emails/layout :: layout(~{::content}, 'Confirm your email to keep your TabMates account')}">
+<body>
+<td th:fragment="content"
+    style="padding:36px 40px; color:#4a3526; font-size:16px; line-height:1.6; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+    <h1 style="margin:0 0 20px 0; color:#612000; font-size:24px; font-weight:bold;">
+        Confirm your email address, <span th:text="${username}">User</span>
+    </h1>
+
+    <p style="margin:0 0 16px 0;">You asked to turn your TabMates guest account into a full account using this email address.</p>
+
+    <p style="margin:0 0 24px 0;">To finish, please click the button below. Until you do, nothing changes — your guest account keeps working exactly as it does now, with all your groups and expenses:</p>
+
+    <!-- Bulletproof CTA button -->
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:8px auto 8px auto;">
+        <tr>
+            <td align="center" bgcolor="#d2762a" style="border-radius:8px;">
+                <a th:href="${verificationUrl}" href="#"
+                   style="display:inline-block; padding:14px 32px; color:#ffffff; font-size:16px; font-weight:bold; text-decoration:none; border-radius:8px;">
+                    Confirm Email
+                </a>
+            </td>
+        </tr>
+    </table>
+
+    <div style="margin-top:32px; padding-top:20px; border-top:1px solid #e8dcc4; color:#6b5d4f; font-size:14px;">
+        <p style="margin:0 0 16px 0;">This confirmation link will expire in <strong>24 hours</strong> for security reasons. If it expires, you can request it again from the app.</p>
+
+        <p style="margin:0 0 16px 0;">After confirming, you stay signed in on this device and can sign in anywhere else with this email address and the password you chose.</p>
+
+        <p style="margin:0;">If you didn't request this, you can safely ignore this email — no account will be created for this address.</p>
+    </div>
+</td>
+</body>
+</html>

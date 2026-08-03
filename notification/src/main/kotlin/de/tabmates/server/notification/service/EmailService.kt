@@ -94,6 +94,44 @@ class EmailService(
         )
     }
 
+    /**
+     * Confirms the address a guest wants to register with. Deliberately not
+     * [sendVerificationEmail]: no account exists at this address yet, and the migration only
+     * happens once this link is clicked.
+     */
+    fun sendMigrationVerificationEmail(
+        email: String,
+        username: String,
+        userId: UserId,
+        token: String,
+    ) {
+        logger.info("Sending migration verification email to user $userId")
+
+        val verificationUrl =
+            UriComponentsBuilder
+                .fromUriString("${baseUrl.trimEnd('/')}/api/auth/verify")
+                .queryParam("token", token)
+                .encode()
+                .build()
+                .toUriString()
+
+        val htmlContent =
+            templateService.processTemplate(
+                templateName = "emails/migration-verification",
+                variables =
+                    mapOf(
+                        "username" to username,
+                        "verificationUrl" to verificationUrl,
+                    ),
+            )
+
+        sendHtmlEmail(
+            to = email,
+            subject = "Confirm your email to keep your TabMates account",
+            htmlContent = htmlContent,
+        )
+    }
+
     fun sendEmailChangeVerification(
         email: String,
         username: String,

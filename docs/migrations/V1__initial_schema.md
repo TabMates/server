@@ -43,6 +43,25 @@ The diff also caught a real error before it shipped: an FK from `refresh_tokens.
 Anonymous users hold refresh tokens too, so that column points at either user table and carries no
 FK — the reference dump had none, and that is why. The verification below now covers it.
 
+## `pending_migrations`
+
+Added while this file was still unreleased, so it went in here rather than a V2 — the baseline has
+never been applied anywhere, and the first release is expected to be breaking.
+
+It holds a guest's request to become a registered account until the emailed link is clicked.
+Migrating at request time instead is what the table exists to avoid: that writes an unverified
+address onto an account whose only credential *was* the session, and since `AuthService.login`
+refuses unverified accounts, a typo strands the account and every group in it with no way back — a
+guest has no password to fall back on. Deferring the swap to redemption costs a mistyped address one
+re-submit and never interrupts the session.
+
+`user_id` is the primary key, so re-requesting replaces the row and kills the previous link. Like
+`refresh_tokens.user_id` it carries **no foreign key**, and for a sharper reason than that table's:
+it points at `users_anonymous`, and it has to stay readable across the exact statement pair that
+deletes that row and re-inserts it into `users_registered` under the same id. `AccountMigrationService`
+sweeps expired rows daily at 3 AM alongside the three other token cleanups; `UserProfileService`
+deletes the row when the guest deletes their account, so an outstanding link cannot resurrect it.
+
 ## Verifying a change to this file
 
 Because dev does not run Flyway, the compose stack is the only thing that exercises this file
