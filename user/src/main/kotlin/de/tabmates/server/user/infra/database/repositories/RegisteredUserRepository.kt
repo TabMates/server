@@ -11,13 +11,22 @@ import java.time.Instant
 interface RegisteredUserRepository : JpaRepository<RegisteredUserEntity, UserId> {
     fun findByEmail(email: String): RegisteredUserEntity?
 
+    /**
+     * Inserts a registered user under an id that already exists, which is only ever the
+     * anonymous-to-registered migration.
+     *
+     * Every NOT NULL column has to be listed here: this bypasses JPA, so the entity's Kotlin
+     * defaults and `@CreationTimestamp`/`@UpdateTimestamp` do not apply.
+     */
     @Modifying
     @Query(
         value = """
             INSERT INTO user_service.users_registered
-                (id, email, username, hashed_password, has_verified_email, created_at, updated_at)
+                (id, email, username, hashed_password, has_verified_email,
+                 created_at, updated_at, last_signed_in_at)
             VALUES
-                (:id, :email, :username, :hashedPassword, false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                (:id, :email, :username, :hashedPassword, false,
+                 CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
         """,
         nativeQuery = true,
     )
