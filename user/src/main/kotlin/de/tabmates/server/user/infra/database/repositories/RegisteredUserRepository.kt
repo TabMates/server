@@ -13,7 +13,8 @@ interface RegisteredUserRepository : JpaRepository<RegisteredUserEntity, UserId>
 
     /**
      * Inserts a registered user under an id that already exists, which is only ever the
-     * anonymous-to-registered migration.
+     * anonymous-to-registered migration. `has_verified_email` is hardcoded true because the sole
+     * caller is the redemption of an emailed link — the address is proven before this runs.
      *
      * Every NOT NULL column has to be listed here: this bypasses JPA, so the entity's Kotlin
      * defaults and `@CreationTimestamp`/`@UpdateTimestamp` do not apply.
@@ -25,7 +26,7 @@ interface RegisteredUserRepository : JpaRepository<RegisteredUserEntity, UserId>
                 (id, email, username, hashed_password, has_verified_email,
                  created_at, updated_at, last_signed_in_at)
             VALUES
-                (:id, :email, :username, :hashedPassword, false,
+                (:id, :email, :username, :hashedPassword, true,
                  CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
         """,
         nativeQuery = true,

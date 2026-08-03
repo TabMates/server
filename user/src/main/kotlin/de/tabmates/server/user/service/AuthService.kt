@@ -8,7 +8,6 @@ import de.tabmates.server.common.service.JwtService
 import de.tabmates.server.user.domain.exception.EmailNotVerifiedException
 import de.tabmates.server.user.domain.exception.InvalidCredentialsException
 import de.tabmates.server.user.domain.exception.UserAlreadyExistsException
-import de.tabmates.server.user.domain.exception.UserNotAnonymousException
 import de.tabmates.server.user.domain.exception.UserNotFoundException
 import de.tabmates.server.user.domain.model.AuthenticatedUser
 import de.tabmates.server.user.domain.model.User
@@ -196,57 +195,6 @@ class AuthService(
             accessToken = newAccessToken,
             refreshToken = newRefreshToken,
         )
-    }
-
-    @Transactional
-    fun migrateAnonymousToRegistered(
-        userId: UserId,
-        email: String,
-        password: String,
-    ): User {
-        val anonymousUser =
-            anonymousUserRepository.findByIdOrNull(userId)
-                ?: throw UserNotAnonymousException()
-
-        val trimmedEmail = email.trim()
-
-        val existingUser =
-            registeredUserRepository.findByEmail(email = trimmedEmail)
-                ?: registeredUserRepository.findByIdOrNull(userId)
-        if (existingUser != null) {
-            throw UserAlreadyExistsException()
-        }
-
-        anonymousUserRepository.deleteById(userId)
-
-        // saveAndFlush() doesn't work here and throws a StaleObjectStateException
-        // as the entities id isn't null. That's why we need to insert the entity
-        // directly and then fetch it again.
-        registeredUserRepository.insertWithId(
-            id = userId,
-            email = trimmedEmail,
-            username = anonymousUser.username,
-            hashedPassword = passwordEncoder.encode(password),
-        )
-        val savedUser =
-            registeredUserRepository.findByEmail(trimmedEmail)?.toUser()
-                ?: throw UserNotFoundException()
-
-        refreshTokenRepository.deleteByUserId(userId)
-
-        val emailToken = emailVerificationService.createVerificationToken(trimmedEmail)
-
-        eventPublisher.publish(
-            event =
-                UserEvent.AnonymousToRegisteredMigrated(
-                    userId = savedUser.id,
-                    email = savedUser.email!!,
-                    username = savedUser.username,
-                    verificationToken = emailToken.token,
-                ),
-        )
-
-        return savedUser
     }
 
     @Transactional

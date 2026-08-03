@@ -9,6 +9,7 @@ import de.tabmates.server.user.domain.exception.SameEmailException
 import de.tabmates.server.user.domain.exception.UserAlreadyExistsException
 import de.tabmates.server.user.domain.exception.UserNotFoundException
 import de.tabmates.server.user.domain.model.User
+import de.tabmates.server.user.domain.model.UserWithPendingEmail
 import de.tabmates.server.user.infra.database.entities.EmailVerificationTokenPurpose
 import de.tabmates.server.user.infra.database.entities.PendingUserDeletionEntity
 import de.tabmates.server.user.infra.database.mappers.toUser
@@ -34,10 +35,32 @@ class UserProfileService(
     private val passwordResetTokenRepository: PasswordResetTokenRepository,
     private val pendingUserDeletionRepository: PendingUserDeletionRepository,
     private val emailVerificationService: EmailVerificationService,
+    private val accountMigrationService: AccountMigrationService,
     private val passwordEncoder: PasswordEncoder,
     private val eventPublisher: EventPublisher,
     private val applicationEventPublisher: ApplicationEventPublisher,
 ) {
+    /**
+     * The caller's own account, including any address still awaiting confirmation — the migration
+     * target for a guest, the change-email target for a registered user. Clients poll this to pick
+     * up a confirmation that was clicked on another device.
+     */
+    @Transactional(readOnly = true)
+    fun getUserWithPendingEmail(userId: UserId): UserWithPendingEmail {
+        registeredUserRepository.findByIdOrNull(userId)?.let { registeredUser ->
+            return UserWithPendingEmail(
+                user = registeredUser.toUser(),
+                pendingEmail = registeredUser.pendingEmail,
+            )
+        }
+
+        val anonymousUser = anonymousUserRepository.findByIdOrNull(userId) ?: throw UserNotFoundException()
+        return UserWithPendingEmail(
+            user = anonymousUser.toUser(),
+            pendingEmail = accountMigrationService.pendingEmailFor(userId),
+        )
+    }
+
     @Transactional
     fun changeUsername(
         userId: UserId,
@@ -157,6 +180,9 @@ class UserProfileService(
             username = anonymousUser.username
 
             refreshTokenRepository.deleteByUserId(userId)
+            // An outstanding migration link would otherwise re-create this account as a registered
+            // user long after it was deleted.
+            accountMigrationService.deletePendingMigration(userId)
             anonymousUserRepository.delete(anonymousUser)
         }
 

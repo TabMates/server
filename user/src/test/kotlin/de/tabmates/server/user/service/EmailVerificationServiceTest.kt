@@ -31,6 +31,7 @@ class EmailVerificationServiceTest {
     private val emailVerificationTokenRepository = mockk<EmailVerificationTokenRepository>(relaxed = true)
     private val registeredUserRepository = mockk<RegisteredUserRepository>(relaxed = true)
     private val refreshTokenRepository = mockk<RefreshTokenRepository>(relaxed = true)
+    private val accountMigrationService = mockk<AccountMigrationService>(relaxed = true)
     private val eventPublisher = mockk<EventPublisher>(relaxed = true)
 
     private val service =
@@ -38,6 +39,7 @@ class EmailVerificationServiceTest {
             emailVerificationTokenRepository = emailVerificationTokenRepository,
             registeredUserRepository = registeredUserRepository,
             refreshTokenRepository = refreshTokenRepository,
+            accountMigrationService = accountMigrationService,
             eventPublisher = eventPublisher,
             expiryHours = 24L,
         )
@@ -82,10 +84,29 @@ class EmailVerificationServiceTest {
     }
 
     @Test
-    fun `verifyEmail rejects an unknown token`() {
+    fun `verifyEmail offers a token it does not own to the migration service`() {
         every { emailVerificationTokenRepository.findByHashedToken(any()) } returns null
 
+        service.verifyEmail(plaintextToken)
+
+        verify(exactly = 1) { accountMigrationService.confirmMigration(plaintextToken) }
+    }
+
+    @Test
+    fun `verifyEmail rejects a token neither it nor the migration service knows`() {
+        every { emailVerificationTokenRepository.findByHashedToken(any()) } returns null
+        every { accountMigrationService.confirmMigration(any()) } throws InvalidTokenException("nope")
+
         assertThrows<InvalidTokenException> { service.verifyEmail(plaintextToken) }
+    }
+
+    @Test
+    fun `a token this service owns never reaches the migration service`() {
+        givenToken(tokenEntity(user()))
+
+        service.verifyEmail(plaintextToken)
+
+        verify(exactly = 0) { accountMigrationService.confirmMigration(any()) }
     }
 
     @Test

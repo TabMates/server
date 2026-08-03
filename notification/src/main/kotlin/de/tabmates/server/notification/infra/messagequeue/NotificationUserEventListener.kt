@@ -46,8 +46,8 @@ class NotificationUserEventListener(
                 )
             }
 
-            is UserEvent.AnonymousToRegisteredMigrated -> {
-                emailService.sendVerificationEmail(
+            is UserEvent.RequestAnonymousMigration -> {
+                emailService.sendMigrationVerificationEmail(
                     email = event.email,
                     username = event.username,
                     userId = event.userId,
@@ -77,6 +77,9 @@ class NotificationUserEventListener(
                 pushNotificationService.deleteAllDevicesForUser(event.userId)
             }
 
+            // The migration itself needs no mail: the address was already confirmed by the link
+            // that triggered it, and the user is looking at the result.
+            is UserEvent.AnonymousToRegisteredMigrated,
             is UserEvent.Verified,
             is UserEvent.AnonymousUserCreated,
             is UserEvent.UsernameUpdated,

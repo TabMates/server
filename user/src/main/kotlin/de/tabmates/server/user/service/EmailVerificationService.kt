@@ -28,6 +28,7 @@ class EmailVerificationService(
     private val emailVerificationTokenRepository: EmailVerificationTokenRepository,
     private val registeredUserRepository: RegisteredUserRepository,
     private val refreshTokenRepository: RefreshTokenRepository,
+    private val accountMigrationService: AccountMigrationService,
     private val eventPublisher: EventPublisher,
     @param:Value("\${tabmates.email.verification.expiry-hours}") private val expiryHours: Long,
 ) {
@@ -83,12 +84,18 @@ class EmailVerificationService(
         return emailVerificationTokenRepository.save(token).toEmailVerificationToken(plaintextToken)
     }
 
+    /**
+     * Redeems any link the server has mailed a user. Guest-to-registered migrations live in their
+     * own table (their user has no `users_registered` row to hang a token off), so a token that is
+     * not one of ours is offered to [AccountMigrationService] before it counts as unknown — that
+     * way every mail we send carries the same URL and the client needs one deep link.
+     */
     @Transactional
     fun verifyEmail(token: String) {
         val hashedToken = TokenGenerator.hashToken(token)
         val verificationToken =
             emailVerificationTokenRepository.findByHashedToken(hashedToken)
-                ?: throw InvalidTokenException("Email verification token is invalid")
+                ?: return accountMigrationService.confirmMigration(token)
 
         if (verificationToken.isUsed) {
             throw EmailVerificationTokenAlreadyUsedException()
