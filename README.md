@@ -5,7 +5,7 @@
 **The backend service for TabMates – a collaborative expense splitting application**
 
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.3-blue.svg?style=flat&logo=kotlin)](https://kotlinlang.org)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.0-brightgreen.svg?style=flat&logo=springboot)](https://spring.io/projects/spring-boot)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1-brightgreen.svg?style=flat&logo=springboot)](https://spring.io/projects/spring-boot)
 [![License](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 
 🚧 **Work in Progress** – This project is actively under development and will be released at a later date.
@@ -66,7 +66,43 @@ Each module follows a layered architecture:
 
 ## 🚀 Getting Started
 
+### Quick start with Docker
+
+The fastest path to a running server, and the only one that needs nothing installed but Docker:
+
+```bash
+cp .env.example .env      # fill in the REQUIRED values it lists
+docker compose up
+```
+
+That brings up PostgreSQL, Redis, RabbitMQ and the released server image together. The server runs
+under the `production` profile, so **Flyway builds the entire database schema on first boot** —
+there is no manual setup, no schema to create by hand, and nothing to import. Wait for the `app`
+container to report healthy, then:
+
+```bash
+curl -s http://localhost:8080/actuator/health/liveness    # {"status":"UP"}
+```
+
+`docker compose down -v` throws the data away and gives you a genuinely empty database again.
+
+The image is published for both `linux/amd64` and `linux/arm64`, so it runs anywhere. Each release
+is pushed as `vX.Y.Z`, `vX` and `latest`; compose defaults to the major line (`v1`), which is the
+recommended tag — it picks up fixes without ever crossing a breaking change. Set
+`TABMATES_IMAGE_TAG` in `.env` to pin an exact release instead.
+
+To run your working tree instead of a release, add the build override:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.build.yml up --build
+```
+
+That builds the image locally as `ghcr.io/tabmates/server:local`. It is also the check that a fresh
+deployment still works after changing a migration — pair it with `down -v` for an empty database.
+
 ### Prerequisites
+
+Only needed to build and run outside Docker:
 
 - JDK 21+
 - PostgreSQL
@@ -201,29 +237,6 @@ cd TabMatesServer
 ./gradlew ktlintFormat   # Auto-format
 ```
 
-## 📦 Releasing
-
-Production runs on [Coolify](https://coolify.io) and pulls a prebuilt image — it never compiles the project itself. Which instance and which application it deploys to is configured entirely through repository secrets, so no deployment target is named in this repository. Releases are cut by tag:
-
-```bash
-git tag v1.0.0 && git push origin v1.0.0
-```
-
-That triggers `.github/workflows/release-pipeline.yml`, which builds the jar, packages it with `.github/docker/Dockerfile.release` into `ghcr.io/tabmates/server:v1.0.0` (arm64, matching the production host), pins the Coolify application to that exact tag, deploys it, and fails the run if the deployment does not reach `finished`. The **dev** environment is untouched by this: it keeps auto-deploying every push to `main`, compiling from source with `.github/docker/Dockerfile.dev`. Only `vX.Y.Z` tags are accepted; anything else is rejected before an image is built. The tag is also the version the server reports — it flows through `-PAPP_VERSION` into `META-INF/build-info.properties`.
-
-**Rollback / redeploy:** Actions → *Release Pipeline* → *Run workflow* → **Use workflow from:** the tag you want back. No image is rebuilt and no second GitHub Release is created — the run re-points Coolify at that tag and redeploys it. Running it from a branch is rejected.
-
-> ⚠️ **Flyway is forward-only and migrates at boot.** Rolling the image back to an earlier tag does **not** roll the database schema back. A release containing a destructive migration is not rollback-safe — verify that before tagging.
-
-### One-time setup
-
-| Where | What |
-| --- | --- |
-| Coolify host | `docker login ghcr.io -u <user> -p <PAT>` with a `read:packages` PAT. The GHCR package is private; without this the first deploy fails on `docker pull` with a bare 401. |
-| Coolify | The application must be of type **Docker Image** (`ghcr.io/tabmates/server`, port `8080`, health check `/actuator/health/liveness`). A git-based application cannot be converted to one — it has to be recreated, with the env vars copied over. |
-| Coolify | API token with **`write` + `deploy`** permissions — both, and nothing more. `deploy` alone 403s on the `PATCH` that pins the image tag; `write` alone cannot trigger the deployment. Do not grant `root` (it can enable/disable the API itself) or `read:sensitive` (it exposes every application's env vars, which is where this project's secrets live). |
-| GitHub secrets | `COOLIFY_URL` (instance origin, no trailing slash and no `/api/v1`), `COOLIFY_APP_UUID` (from the application's URL in Coolify), `COOLIFY_TOKEN`. The workflow fails immediately if any is missing. The GHCR push and the Release both use the built-in `GITHUB_TOKEN`. |
-
 ## 📄 License
 
 This project is licensed under the GNU General Public License v3.0 – see the [LICENSE](LICENSE) file for details.
@@ -231,11 +244,3 @@ This project is licensed under the GNU General Public License v3.0 – see the [
 ## 🤝 Contributing
 
 Contributions are welcome once the project reaches a stable release. Stay tuned for contribution guidelines.
-
----
-
-<div align="center">
-
-**Made with ❤️ for hassle-free expense sharing**
-
-</div>

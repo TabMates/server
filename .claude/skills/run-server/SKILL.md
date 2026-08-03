@@ -8,13 +8,20 @@ description: >
 
 # Run TabMates Server Locally
 
-## Prerequisites (no compose file exists — start manually)
-PostgreSQL, Redis, and RabbitMQ must be running. With podman/docker:
+## Prerequisites
+PostgreSQL, Redis, and RabbitMQ must be running.
+
+Fastest: `docker compose up -d postgres redis rabbitmq` (root `docker-compose.yml`, needs `.env` —
+copy `.env.example`). Naming the three services matters: dropping them also starts the `app`
+service, which pulls the released GHCR image and runs the `production` profile — a different thing
+from what this skill does. See below.
+
+Or start them by hand:
 
 ```bash
-podman run -d --name tm-postgres -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:16
-podman run -d --name tm-redis -p 6379:6379 redis:7 redis-server --requirepass redis
-podman run -d --name tm-rabbit -p 5672:5672 rabbitmq:3
+podman run -d --name tm-postgres -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:18-alpine
+podman run -d --name tm-redis -p 6379:6379 redis:8-alpine redis-server --requirepass redis
+podman run -d --name tm-rabbit -p 5672:5672 rabbitmq:4-alpine
 ```
 
 ## Required environment variables
@@ -24,7 +31,7 @@ podman run -d --name tm-rabbit -p 5672:5672 rabbitmq:3
 export POSTGRES_URL=jdbc:postgresql://localhost:5432/postgres POSTGRES_PASSWORD=postgres
 export REDIS_HOST=localhost REDIS_PORT=6379 REDIS_PASSWORD=redis
 export RABBITMQ_HOST=localhost RABBITMQ_PORT=5672 RABBITMQ_USERNAME=guest RABBITMQ_PASSWORD=guest
-export TABMATES_JWT_SECRET=dev-secret-at-least-32-characters-long
+export TABMATES_JWT_SECRET=$(openssl rand -base64 32)   # must be Base64, or boot fails
 export SMTP_HOST=localhost SMTP_USERNAME=dev@example.com SMTP_PASSWORD=x   # mail sending will fail, app still boots
 export CURRENCY_EXCHANGE_API_KEY=dummy
 ```
@@ -38,6 +45,15 @@ Firebase: place the service-account JSON at `app/src/main/resources/firebase-cre
 ```
 
 Dev profile: `ddl-auto: update` (schema auto-created, Flyway off), API key `dev-api-key`, IP rate limiting off, JWT expiry 1000 min, WebSocket origin `http://localhost:8080`.
+
+Because Flyway is off here, **this run proves nothing about the migrations**. To exercise those:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.build.yml down -v
+docker compose -f docker-compose.yml -f docker-compose.build.yml up --build
+```
+
+Production profile, empty database, Flyway on, `ddl-auto: validate` on, built from the working tree.
 
 ## Verify
 

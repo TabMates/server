@@ -165,7 +165,17 @@ PRs run two jobs: `ktlintCheck`, and `./gradlew build` (which includes the test 
 Convention plugins in `build-logic/` apply shared config. New library modules should apply `tabmates.spring-boot-service`; only `app` applies `tabmates.spring-boot-app`. The version catalog is at `gradle/libs.versions.toml` — add dependencies there, not inline.
 
 ### Release (`.github/workflows/release-pipeline.yml`)
-Pushing a `vX.Y.Z` tag builds the jar **on the runner**, packages it with `.github/docker/Dockerfile.release`, pushes `ghcr.io/tabmates/server:vX.Y.Z`, pins the Coolify application to that exact tag via `PATCH /api/v1/applications/{uuid}`, deploys it, and polls `/api/v1/deployments/{uuid}` until the deployment reports `finished`. The image is **arm64 only** — that is what the production host runs, and nothing else pulls it.
+Pushing a `vX.Y.Z` tag builds the jar **on the runner**, packages it with `.github/docker/Dockerfile.release`, pushes the image under three tags, pins the Coolify application to the exact version via `PATCH /api/v1/applications/{uuid}`, deploys it, and polls `/api/v1/deployments/{uuid}` until the deployment reports `finished`.
+
+| Tag | Moves | For |
+| --- | --- | --- |
+| `vX.Y.Z` | never | the only thing production is ever pinned to |
+| `vX` | within the major | **the recommended default** — fixes arrive, breaking majors don't. `docker-compose.yml` uses it |
+| `latest` | every release | newest release regardless of major |
+
+The image is a **manifest list for `linux/amd64` and `linux/arm64`**. arm64 is what the production host runs; amd64 is for everything else that pulls it. One compile serves both — the jar is architecture-independent, so the second platform only re-packages it.
+
+**Nothing deploys from the moving tags**, because the deploy job always pins Coolify to the exact version. Two consequences worth knowing: they follow whichever release was tagged most recently rather than the highest version (a hotfix cut from an older branch moves them backwards), and a `workflow_dispatch` redeploy does not move them at all, since that path skips the build job.
 
 **There are two Dockerfiles, and they are not interchangeable:**
 
@@ -183,9 +193,22 @@ The version is not hardcoded: the root `build.gradle.kts` reads `-PAPP_VERSION`,
 **Rolling the image back does not roll the schema back.** Flyway is forward-only and migrates at boot, so a release containing a destructive migration is not rollback-safe — check that before tagging, not after.
 
 ### Required Infrastructure
-PostgreSQL, Redis, RabbitMQ. Dev profile (`application-dev.yml`) uses `ddl-auto: update`; production uses `validate`. Each module uses its own **database schema** (e.g., `user_service`, `group_service`, `notification_service`) declared in `@Table` annotations.
+PostgreSQL, Redis, RabbitMQ. `docker-compose.yml` at the repository root brings all three up together with the released server image from GHCR (amd64 + arm64); copy `.env.example` to `.env` first. `docker-compose.build.yml` is the override that runs the working tree instead, building it as `ghcr.io/tabmates/server:local` so it never shadows a released tag. Dev profile (`application-dev.yml`) uses `ddl-auto: update`; production uses `validate`. Each module uses its own **database schema** (e.g., `user_service`, `group_service`, `notification_service`) declared in `@Table` annotations — Flyway creates them from `spring.flyway.schemas`, so a fresh database needs no manual preparation.
 
-**Flyway** is configured in `app/` and enabled only in the `production` profile. SQL scripts live in `app/src/main/resources/db/migration/` and follow the `V{n}__{description}.sql` naming convention. Each migration gets a companion doc in `docs/migrations/V{n}__{description}.md` (docs currently exist for V3–V6; V7–V12 backfill is pending — don't let new migrations add to that gap).
+**Flyway** is configured in `app/` and enabled only in the `production` profile. SQL scripts live in `app/src/main/resources/db/migration/` and follow the `V{n}__{description}.sql` naming convention. Each migration gets a companion doc in `docs/migrations/V{n}__{description}.md`.
+
+**The migrations must build a database from empty.** So: a migration may only assume what earlier migrations created, never a table dev happens to have because `ddl-auto: update` created it there.
+
+For the same reason `application-production.yml` sets **no** `baseline-on-migrate` / `baseline-version`. Those existed to skip the missing V1; with a complete migration set a baseline can only cause harm, stamping a non-empty schema as already migrated so V1 never runs and `validate` fails on the first missing table.
+
+Dev runs no migrations, so SQL is still first executed in production. The guard before tagging is a compose run against an empty volume — the `production` profile, Flyway on, `ddl-auto: validate` on. It must be the **build override**, because plain `docker compose up` pulls a released tag and would only re-test an image that already shipped:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.build.yml down -v
+docker compose -f docker-compose.yml -f docker-compose.build.yml up --build
+```
+
+Follow it with a write (`POST /api/auth/register-anonymous`) — validation checks the shape of the schema, not that it accepts data. See `docs/migrations/V1__initial_schema.md`.
 
 ## Code Style
 - **ktlint** with experimental rules enabled; runs automatically on build
