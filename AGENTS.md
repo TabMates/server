@@ -221,7 +221,7 @@ PostgreSQL, Redis, RabbitMQ. Dev profile (`application-dev.yml`) uses `ddl-auto:
 - Never edit or renumber an applied Flyway migration — checksums are validated in production.
 - Never fire a side effect (event, push, broadcast, email) inside a transaction that may roll back; use `@TransactionalEventListener(AFTER_COMMIT)`.
 - Never introduce a new compiler warning; CI diffs against `.github/compiler-warnings-baseline.txt`.
-- Never commit `REVIEW(` comments left over from a code review.
+- Never commit a code-review report; they are throwaway artifacts under the gitignored `.claude/reviews/`.
 
 ## Agent Tooling Layout
 
@@ -233,6 +233,7 @@ This repo is set up for **Claude Code** and **opencode**. Both read the same ski
   skills/code-review/
     SKILL.md                      # orchestrator workflow
     reviewer-instructions.md      # canonical reviewer brief (single source of truth)
+  reviews/                        # generated review reports (gitignored, one per run)
   agents/code-reviewer.md         # Claude Code subagent (thin wrapper)
 .opencode/
   agents/code-reviewer.md         # opencode subagent (thin wrapper)
@@ -245,12 +246,7 @@ This repo is set up for **Claude Code** and **opencode**. Both read the same ski
 | Reviewer agent | `.claude/agents/code-reviewer.md` | `.opencode/agents/code-reviewer.md` |
 | Run a review | `/code-review [base]` (skill) | `/code-review [base]` (command, `subtask: true`) |
 
-The reviewer runs in a fresh context so the review is not biased by the conversation that produced the change. It may only *insert* `REVIEW(🔴|🟡|🔵|❓)` comment lines — never edit code, never touch a migration file, never run Gradle or the server. Findings are removed before commit:
-
-```bash
-grep -rn "REVIEW(" --include="*.kt" --include="*.kts" --include="*.toml" --include="*.sql" \
-  --include="*.yml" --include="*.md" --exclude-dir=build --exclude-dir=.git .
-```
+The reviewer runs in a fresh context so the review is not biased by the conversation that produced the change. Its only write is one markdown report under `.claude/reviews/` — never edit code, never touch a migration file, never run Gradle or the server. Reports are gitignored throwaway artifacts, so there is nothing to strip before commit.
 
 Never add a `.opencode/skills/` copy of an existing skill — it forks the source of truth. Add skills under `.claude/skills/` only.
 

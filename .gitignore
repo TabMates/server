@@ -42,3 +42,7 @@ out/
 .env
 .env.local
 .env.*.local
+
+### Code review ###
+# Throwaway report artifacts written by the code-review skill
+.claude/reviews/
