@@ -30,7 +30,7 @@ class IpRateLimitInterceptor(
 
                 return try {
                     ipRateLimiter.withRateLimit(
-                        ipAddress = clientIp,
+                        bucket = bucketFor(clientIp, handler),
                         resetsIn = Duration.of(annotation.duration, annotation.unit.toChronoUnit()),
                         maxRequestsPerIp = annotation.requests,
                         action = { true },
@@ -44,4 +44,24 @@ class IpRateLimitInterceptor(
 
         return super.preHandle(request, response, handler)
     }
+
+    /**
+     * One bucket per (caller, endpoint). Every [IpRateLimit] used to share a single `ip:<addr>`
+     * counter, which made the per-route numbers meaningless and was actively dangerous: the Lua
+     * sets the key's TTL only when it is created and never extends it, so the *window* belonged to
+     * whichever endpoint happened to be called first while the *limit* came from the endpoint being
+     * called now. One `register-anonymous` (`unit = DAYS`) pinned a 24-hour window on the shared
+     * key, and `/api/auth/refresh` — 10/hour, against 10-minute access tokens — then ran out of
+     * budget for the rest of the day and could not reset. Behind NAT that logged out every user on
+     * the address at once, with `login` rate-limited too, so there was no way back in.
+     *
+     * Keyed on the handler method rather than the request URI on purpose: a URI is caller-controlled,
+     * so `/api/auth/login/`, `//api/auth/login` and case variants would each mint a fresh bucket and
+     * defeat the limit. [HandlerMethod.getBeanType] resolves through proxies, so this is stable
+     * across restarts and deployments.
+     */
+    private fun bucketFor(
+        clientIp: String,
+        handler: HandlerMethod,
+    ): String = "$clientIp:${handler.beanType.name}#${handler.method.name}"
 }

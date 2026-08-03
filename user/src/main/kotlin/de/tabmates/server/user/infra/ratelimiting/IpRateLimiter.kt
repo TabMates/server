@@ -24,13 +24,18 @@ class IpRateLimiter(
         (DefaultRedisScript(script, List::class.java as Class<List<Long>>))
     }
 
+    /**
+     * [bucket] identifies the counter, not the caller. It is usually `<ip>:<endpoint>`, but
+     * `PasswordResetService` scopes by user instead — the limiter does not care, and naming this
+     * `ipAddress` is what let the interceptor collapse every endpoint onto one counter.
+     */
     fun <T> withRateLimit(
-        ipAddress: String,
+        bucket: String,
         maxRequestsPerIp: Int,
         resetsIn: Duration,
         action: () -> T,
     ): T {
-        val key = "$IP_RATE_LIMIT_PREFIX:$ipAddress"
+        val key = "$IP_RATE_LIMIT_PREFIX:$bucket"
         val result =
             redisTemplate.execute(
                 rateLimitScript,
