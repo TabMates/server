@@ -1,0 +1,116 @@
+# Full local stack: Postgres, Redis, RabbitMQ, and the released server image from GHCR.
+#
+# This is also the fresh-install test. The server runs under the `production` profile, which is
+# the only profile that enables Flyway, so bringing it up on an empty volume exercises exactly
+# what a real deployment does:
+#
+#   docker compose down -v && docker compose up
+#
+# Copy .env.example to .env first; compose reads it automatically.
+#
+# That tests a released image. To test a migration you have not released yet, add the build
+# override — it swaps the pulled image for one built from your working tree:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up --build
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-tabmates}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ${POSTGRES_DB:-tabmates}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:-redis}"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a ${REDIS_PASSWORD:-redis} ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  app:
+    # The released image, exactly what production pulls. Nothing is compiled here.
+    # Published for linux/amd64 and linux/arm64, so this runs anywhere.
+    #
+    # Defaults to the major line rather than `latest`: it picks up every fix and feature without
+    # ever crossing a breaking change on its own. Bump it when the project releases a v2 — that is
+    # the point at which you want to opt in deliberately rather than be moved. Override
+    # TABMATES_IMAGE_TAG for an exact vX.Y.Z release, `latest`, or a local build.
+    image: ghcr.io/tabmates/server:${TABMATES_IMAGE_TAG:-v1}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    environment:
+      # The only profile that runs Flyway. Also implies ddl-auto: validate — Hibernate creates
+      # nothing, so a missing table is a startup failure rather than a silent repair.
+      SPRING_PROFILES_ACTIVE: production
+
+      POSTGRES_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-tabmates}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-redis}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+
+      SMTP_HOST: ${SMTP_HOST:-localhost}
+      SMTP_USERNAME: ${SMTP_USERNAME:-dev@example.com}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-unused}
+
+      TABMATES_JWT_SECRET: ${TABMATES_JWT_SECRET:?set it in .env — must be Base64, e.g. openssl rand -base64 32}
+      TABMATES_API_KEY: ${TABMATES_API_KEY:-local-api-key}
+      TABMATES_PUBLIC_BASE_URL: ${TABMATES_PUBLIC_BASE_URL:-http://localhost:8080}
+      CURRENCY_EXCHANGE_API_KEY: ${CURRENCY_EXCHANGE_API_KEY:-dummy}
+
+      # Required: FirebasePushNotificationService rethrows on failure, so the server does not
+      # start without a parseable service-account JSON. See .env.example.
+      FIREBASE_CREDENTIALS_JSON: ${FIREBASE_CREDENTIALS_JSON:?set it in .env — base64 of a Firebase service-account JSON}
+
+      # --- local-only overrides of production defaults -----------------------------------------
+      # Turnstile is on by default in production and TurnstileConfig.validate fails startup on a
+      # blank secret. There is no reverse proxy here either, and IpResolver rejects any request
+      # that arrives without X-Forwarded-For while require-proxy is on.
+      TABMATES_TURNSTILE_ENABLED: "false"
+      NGINX_REQUIRE_PROXY: "false"
+
+volumes:
+  postgres-data:
+  redis-data:
+  rabbitmq-data:

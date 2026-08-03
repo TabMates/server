@@ -1,0 +1,23 @@
+# Build override: runs the server from your working tree instead of a released image.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up --build
+#
+# This is the pre-tag check for a migration. docker-compose.yml on its own pulls a published tag,
+# so it can only confirm that an already-released image works — by then a broken migration is
+# production's problem. Dev doesn't run Flyway at all, which leaves this as the one thing that
+# executes migration SQL before production does. Pair it with `down -v` for an empty database:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml down -v
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up --build
+#
+# `image:` is overridden deliberately. Without it Compose tags the build with the name from
+# docker-compose.yml — ghcr.io/tabmates/server:v1 — and that local image then shadows the real
+# released one on this machine until you delete it. A tag no release will ever publish keeps the
+# two apart. It also means TABMATES_IMAGE_TAG has no effect while this override is in play.
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: .github/docker/Dockerfile.dev
+    image: ghcr.io/tabmates/server:local
