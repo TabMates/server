@@ -46,6 +46,8 @@ spring:
 
   flyway:
     enabled: false          # disabled by default; enabled per profile below
+    # Flyway creates any of these that do not exist yet, so a fresh database needs no manual
+    # preparation. The first entry also holds the schema history table.
     schemas: group_service, user_service, notification_service
     baseline-on-migrate: false
 
