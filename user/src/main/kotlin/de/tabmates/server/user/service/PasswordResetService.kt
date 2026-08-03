@@ -112,7 +112,7 @@ class PasswordResetService(
         // Per-account cap on old-password guesses: the per-IP limit alone doesn't stop a stolen
         // access token being used to brute-force the current password from rotating IPs.
         ipRateLimiter.withRateLimit(
-            ipAddress = "change-password:$userId",
+            bucket = "change-password:$userId",
             maxRequestsPerIp = MAX_CHANGE_PASSWORD_ATTEMPTS,
             resetsIn = CHANGE_PASSWORD_WINDOW,
         ) {
