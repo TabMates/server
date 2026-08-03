@@ -33,6 +33,7 @@ jobs:
     outputs:
       version: ${{ steps.resolve.outputs.version }}
       tag: ${{ steps.resolve.outputs.tag }}
+      major: ${{ steps.resolve.outputs.major }}
     steps:
       - name: Resolve version
         id: resolve
@@ -54,6 +55,9 @@ jobs:
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          # Major line, for the moving `vN` image tag. Derived from the same validated version so
+          # it can never disagree with the immutable tag built beside it.
+          echo "major=${VERSION%%.*}" >> "$GITHUB_OUTPUT"
 
   build-and-push:
     name: Build & push image
@@ -91,14 +95,16 @@ jobs:
 
       # The jar is built here rather than inside the image because the production host is arm64:
       # emulating a Kotlin compile under QEMU costs the better part of an hour, while the jar itself
-      # is architecture-independent. See the comment at the top of the Dockerfile.
+      # is architecture-independent. It is also what keeps the multi-platform push cheap — one
+      # compile, packaged twice, instead of one compile per platform. See the top of the Dockerfile.
       - name: Build jar
         run: ./gradlew :app:bootJar -PAPP_VERSION=$APP_VERSION --no-daemon --stacktrace
         env:
           APP_VERSION: ${{ needs.resolve-version.outputs.version }}
 
-      # Only the base image and the handful of RUN steps in the Dockerfile are architecture
-      # specific, so this emulates seconds of work, not a build.
+      # Only for the arm64 half — amd64 is native on this runner. And only the base image and the
+      # handful of RUN steps in the Dockerfile are architecture specific, so this emulates seconds
+      # of work, not a build.
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4
         with:
@@ -121,13 +127,28 @@ jobs:
           # Not Dockerfile.dev — that one builds from source and belongs to the dev environment,
           # which auto-deploys on every push to main.
           file: .github/docker/Dockerfile.release
-          # The Coolify host is arm64, and it is the only machine that ever pulls this image.
-          # Building amd64 as well would double the push for an artifact nothing runs.
-          platforms: linux/arm64
+          # Both, published as one manifest list. arm64 is what the Coolify host runs; amd64 is for
+          # everything else that pulls the image — developer machines, docker-compose.yml, CI. The
+          # jar is identical across both, so the second platform only re-packages it.
+          platforms: linux/amd64,linux/arm64
           push: true
-          # No `latest`. A floating tag is the drift this pipeline exists to remove — Coolify is
-          # pointed at one exact version and nothing else.
-          tags: ${{ env.IMAGE }}:${{ needs.resolve-version.outputs.tag }}
+          # Three tags, one manifest:
+          #   vX.Y.Z  immutable, and the only thing production is ever pinned to.
+          #   vX      the major line — the recommended default for anyone pulling this image, since
+          #           it picks up fixes without ever crossing a breaking change.
+          #   latest  newest release regardless of major.
+          #
+          # Both moving tags are conveniences only. Nothing deploys from them: the deploy job below
+          # always PATCHes Coolify to the exact version, so a tag that moves can never decide what
+          # production runs.
+          #
+          # They follow whichever release was tagged most recently, not the highest version — a
+          # hotfix cut from an older branch after a newer release moves them backwards. A redeploy
+          # (workflow_dispatch) does not move them at all, because it skips this job.
+          tags: |
+            ${{ env.IMAGE }}:${{ needs.resolve-version.outputs.tag }}
+            ${{ env.IMAGE }}:v${{ needs.resolve-version.outputs.major }}
+            ${{ env.IMAGE }}:latest
           build-args: |
             APP_VERSION=${{ needs.resolve-version.outputs.version }}
           labels: |

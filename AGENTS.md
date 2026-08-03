@@ -165,7 +165,17 @@ PRs run two jobs: `ktlintCheck`, and `./gradlew build` (which includes the test 
 Convention plugins in `build-logic/` apply shared config. New library modules should apply `tabmates.spring-boot-service`; only `app` applies `tabmates.spring-boot-app`. The version catalog is at `gradle/libs.versions.toml` — add dependencies there, not inline.
 
 ### Release (`.github/workflows/release-pipeline.yml`)
-Pushing a `vX.Y.Z` tag builds the jar **on the runner**, packages it with `.github/docker/Dockerfile.release`, pushes `ghcr.io/tabmates/server:vX.Y.Z`, pins the Coolify application to that exact tag via `PATCH /api/v1/applications/{uuid}`, deploys it, and polls `/api/v1/deployments/{uuid}` until the deployment reports `finished`. The image is **arm64 only** — that is what the production host runs, and nothing else pulls it.
+Pushing a `vX.Y.Z` tag builds the jar **on the runner**, packages it with `.github/docker/Dockerfile.release`, pushes the image under three tags, pins the Coolify application to the exact version via `PATCH /api/v1/applications/{uuid}`, deploys it, and polls `/api/v1/deployments/{uuid}` until the deployment reports `finished`.
+
+| Tag | Moves | For |
+| --- | --- | --- |
+| `vX.Y.Z` | never | the only thing production is ever pinned to |
+| `vX` | within the major | **the recommended default** — fixes arrive, breaking majors don't. `docker-compose.yml` uses it |
+| `latest` | every release | newest release regardless of major |
+
+The image is a **manifest list for `linux/amd64` and `linux/arm64`**. arm64 is what the production host runs; amd64 is for everything else that pulls it. One compile serves both — the jar is architecture-independent, so the second platform only re-packages it.
+
+**Nothing deploys from the moving tags**, because the deploy job always pins Coolify to the exact version. Two consequences worth knowing: they follow whichever release was tagged most recently rather than the highest version (a hotfix cut from an older branch moves them backwards), and a `workflow_dispatch` redeploy does not move them at all, since that path skips the build job.
 
 **There are two Dockerfiles, and they are not interchangeable:**
 
