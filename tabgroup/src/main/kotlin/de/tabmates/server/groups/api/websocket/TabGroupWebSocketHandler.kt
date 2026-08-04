@@ -151,7 +151,7 @@ class TabGroupWebSocketHandler(
             }
         }
 
-        logger.info("WebSocket connection established for user $userId with session ${session.id}")
+        logger.debug("WebSocket connection established for user $userId with session ${session.id}")
     }
 
     override fun afterConnectionClosed(
@@ -183,7 +183,7 @@ class TabGroupWebSocketHandler(
                     userGroupIds.remove(userSession.userId)
                 }
 
-                logger.info(
+                logger.debug(
                     "WebSocket connection closed for user ${userSession.userId} with session ${session.id}",
                 )
             }
