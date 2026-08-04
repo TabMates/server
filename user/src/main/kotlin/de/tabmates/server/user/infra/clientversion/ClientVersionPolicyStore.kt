@@ -27,7 +27,8 @@ data class ClientVersionPolicy(
  *   that can 426 anyone. **Nothing learned from the network may ever move it.** A wrong `latest`
  *   costs a premature update prompt; a wrong hard floor would block every user at once.
  * - **`latest`** is likewise a single global value — the clients are one multiplatform monorepo with
- *   one tag stream — learned from the release feed and used only to inform.
+ *   one tag stream — learned from the release feed and used only to inform. It is floored by
+ *   `min-supported`, never the other way round; see [latest].
  *
  * Alongside them sits [gateEnabled], the Redis kill switch — the one lever that can stop the gate
  * outright without a redeploy, for the failures that lowering the floor cannot touch.
@@ -89,8 +90,24 @@ class ClientVersionPolicyStore(
      */
     fun gateEnabled(): Boolean = !gateDisabledByOperator
 
-    /** The advertised latest version: whatever was learned, never below the configured seed. */
-    fun latest(): SemanticVersion = maxOf(configuredLatest, learnedLatest ?: SemanticVersion.ZERO)
+    /**
+     * The advertised latest version: whatever was learned, never below the configured seed and never
+     * below the floor being enforced.
+     *
+     * The floor is part of that maximum because the feed lags it by design: a tag counts only once
+     * it is older than `settle-duration` (4 h), so raising `min-supported` to a fresh release leaves
+     * the feed still reporting the previous one. Without the clamp a `426` would name a `latest`
+     * below the floor it just refused — telling a client to update to a build that fails too — and
+     * `/api/app-version` would read as "up to date" to a client that cannot make a single call.
+     *
+     * This does **not** cross the safety invariant above. The invariant bans the network from moving
+     * the floor; this runs the other way, letting the manual floor inform the advisory value. Both
+     * inputs here are operator-set, so nothing learned can raise what blocks anyone.
+     *
+     * Clamping happens on read, not in [publishLearnedLatest]: the stored value is monotonic, so
+     * folding a floor into it would strand `latest` up there after the floor came back down.
+     */
+    fun latest(): SemanticVersion = maxOf(configuredLatest, learnedLatest ?: SemanticVersion.ZERO, minSupported())
 
     /**
      * Three plain `GET`s rather than one `MGET`: they run every 15 s against a local Redis, so the
@@ -208,9 +225,11 @@ class ClientVersionPolicyStore(
      * Picks up both the poller's writes from other instances and any manual override.
      *
      * A manual `SET` may legitimately lower the value, so this trusts Redis rather than clamping.
-     * Note the limit on that: [latest] never reports below `tabmates.client-version.latest`, so a
-     * rollback can only be advertised down as far as the configured seed. Keep that seed at `0.0.0`
-     * in production — which is its default — and the escape hatch stays unbounded.
+     * Note the limit on that: [latest] never reports below `tabmates.client-version.latest` nor
+     * below the enforced floor, so a rollback can only be advertised down as far as the higher of
+     * the two. Keep the seed at `0.0.0` in production — which is its default — and the floor is what
+     * bounds the hatch, which is the right bound anyway: advertising below the floor would name a
+     * version that is itself refused.
      */
     private fun applyLearnedLatest(raw: String?) {
         val stored = SemanticVersion.parse(raw) ?: return
