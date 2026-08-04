@@ -169,13 +169,15 @@ TABMATES_MIN_CLIENT=0.0.0
 #   curl localhost:8080/actuator/metrics/tabmates.client_version.check
 
 # The advertised latest version is learned from the client monorepo's release tags, so it
-# needs no upkeep. A tag only counts once it is 24h old, giving Play Store review and staged
+# needs no upkeep. A tag only counts once it is 4h old, giving Play Store review and staged
 # rollout time to catch up. To advertise sooner: redis-cli SET client_version:latest 0.0.30
+# Raising TABMATES_MIN_CLIENT past what the feed knows is safe: the advertised latest is
+# floored by the minimum, so it never points at a version this server would itself refuse.
 TABMATES_LATEST_CLIENT=0.0.0            # seed/floor only; normally superseded by the feed
 TABMATES_RELEASE_FEED_ENABLED=true
 TABMATES_RELEASE_FEED_URL=https://api.github.com/repos/TabMates/app/releases
 TABMATES_RELEASE_FEED_TOKEN=            # optional; only buys rate-limit headroom
-TABMATES_RELEASE_SETTLE=24h
+TABMATES_RELEASE_SETTLE=4h
 TABMATES_RELEASE_POLL=30m
 
 # Where a blocked client is sent. Not a version, so still per platform – but these default to

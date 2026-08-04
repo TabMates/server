@@ -16,8 +16,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ClientVersionPolicyStoreTest {
+    // The default floor sits below every version used in the `latest` cases on purpose: `latest()`
+    // is floored by `min-supported`, so a high default would mask what those cases are asserting.
+    // The floor cases below opt into 2.0.0 explicitly.
     private fun config(
-        minSupported: String = "2.0.0",
+        minSupported: String = "0.0.1",
         latest: String = "0.0.10",
         feedEnabled: Boolean = true,
         updateUrls: Map<String, String> = mapOf("android" to "https://play.example/app"),
@@ -65,7 +68,7 @@ class ClientVersionPolicyStoreTest {
 
     @Test
     fun `resolves min-supported from config when no override is set`() {
-        val f = fixture()
+        val f = fixture(config = config(minSupported = "2.0.0"))
         f.store.refreshFromRedis()
 
         assertEquals(SemanticVersion(2, 0, 0), f.store.minSupported())
@@ -75,7 +78,7 @@ class ClientVersionPolicyStoreTest {
     @Test
     fun `the floor is global, so every platform gets the same one`() {
         val urls = ClientPlatform.entries.associate { it.wireName to "https://x/${it.wireName}" }
-        val f = fixture(config = config(updateUrls = urls))
+        val f = fixture(config = config(minSupported = "2.0.0", updateUrls = urls))
         f.store.refreshFromRedis()
 
         ClientPlatform.entries.forEach {
@@ -111,7 +114,11 @@ class ClientVersionPolicyStoreTest {
     @Test
     fun `a malformed override is ignored rather than applied, so a typo cannot brick every client`() {
         listOf("not a version", "2.9", "v2.9.0", "").forEach { raw ->
-            val f = fixture(redisValues = mapOf(MIN_SUPPORTED_KEY to raw))
+            val f =
+                fixture(
+                    config = config(minSupported = "2.0.0"),
+                    redisValues = mapOf(MIN_SUPPORTED_KEY to raw),
+                )
             f.store.refreshFromRedis()
 
             assertEquals(
@@ -124,12 +131,16 @@ class ClientVersionPolicyStoreTest {
 
     @Test
     fun `clearing the key reverts to config`() {
-        val overridden = fixture(redisValues = mapOf(MIN_SUPPORTED_KEY to "2.9.0"))
+        val overridden =
+            fixture(
+                config = config(minSupported = "2.0.0"),
+                redisValues = mapOf(MIN_SUPPORTED_KEY to "2.9.0"),
+            )
         overridden.store.refreshFromRedis()
         assertEquals(SemanticVersion(2, 9, 0), overridden.store.minSupported())
 
         // DEL, i.e. the key now reads back as null.
-        val reverted = fixture()
+        val reverted = fixture(config = config(minSupported = "2.0.0"))
         reverted.store.refreshFromRedis()
 
         assertEquals(SemanticVersion(2, 0, 0), reverted.store.minSupported())
@@ -137,7 +148,7 @@ class ClientVersionPolicyStoreTest {
 
     @Test
     fun `a redis outage falls back to config rather than blocking every client`() {
-        val f = fixture(redisThrows = true)
+        val f = fixture(config = config(minSupported = "2.0.0"), redisThrows = true)
 
         f.store.refreshFromRedis()
 
@@ -294,13 +305,55 @@ class ClientVersionPolicyStoreTest {
      */
     @Test
     fun `a learned latest never moves min-supported`() {
-        val f = fixture(feed = feedReturning("9.9.9"))
+        val f = fixture(config = config(minSupported = "2.0.0"), feed = feedReturning("9.9.9"))
 
         f.store.refreshFromRedis()
         f.store.refreshLatestFromFeed()
 
         assertEquals(SemanticVersion(9, 9, 9), f.store.latest())
         assertEquals(SemanticVersion(2, 0, 0), f.store.minSupported())
+    }
+
+    // --- latest is floored by min-supported ----------------------------------
+
+    /**
+     * The settle window routinely outpaces the floor: a tag counts only once it has settled, so raising
+     * `min-supported` to a fresh release leaves the feed still reporting the previous one. Reporting
+     * that lower value would name an update target that is itself refused.
+     */
+    @Test
+    fun `latest never reports below the configured floor`() {
+        val f =
+            fixture(
+                config = config(minSupported = "1.2.0", latest = "0.0.0"),
+                feed = feedReturning("1.1.0"),
+            )
+
+        f.store.refreshLatestFromFeed()
+
+        assertEquals(SemanticVersion(1, 2, 0), f.store.latest())
+        assertEquals(SemanticVersion(1, 2, 0), f.store.minSupported())
+        // Only what the feed said is persisted; the floor is applied on read.
+        assertEquals(listOf("1.1.0"), f.written)
+    }
+
+    @Test
+    fun `a redis floor override lifts latest too, and clearing it drops back`() {
+        val redisValues = mutableMapOf<String, String?>(MIN_SUPPORTED_KEY to "1.5.0")
+        val f = fixture(redisValues = redisValues, feed = feedReturning("1.1.0"))
+
+        f.store.refreshLatestFromFeed()
+        f.store.refreshFromRedis()
+
+        assertEquals(SemanticVersion(1, 5, 0), f.store.latest())
+        assertEquals(listOf("1.1.0"), f.written)
+
+        // DEL: because the clamp was never folded into the stored value, lowering the floor
+        // immediately gives the feed's own answer back.
+        redisValues.remove(MIN_SUPPORTED_KEY)
+        f.store.refreshFromRedis()
+
+        assertEquals(SemanticVersion(1, 1, 0), f.store.latest())
     }
 
     private companion object {

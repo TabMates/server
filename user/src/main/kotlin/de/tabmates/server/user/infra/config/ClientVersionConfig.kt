@@ -46,7 +46,7 @@ data class ClientVersionConfig(
         var enabled: Boolean = false,
         var url: String = "https://api.github.com/repos/TabMates/app/releases",
         var token: String = "",
-        var settleDuration: Duration = Duration.ofHours(24),
+        var settleDuration: Duration = Duration.ofHours(4),
         // Bound so the property is documented and validated, but read here by nobody:
         // `ClientVersionPolicyStore`'s `@Scheduled` resolves the property string directly, because
         // an annotation attribute cannot read a bean field. Changing this type or default without

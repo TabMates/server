@@ -22,7 +22,7 @@ class GitHubReleaseFeedClientTest {
         GitHubReleaseFeedClient(
             config =
                 ClientVersionConfig(
-                    releaseFeed = ClientVersionConfig.ReleaseFeed(settleDuration = Duration.ofHours(24)),
+                    releaseFeed = ClientVersionConfig.ReleaseFeed(settleDuration = Duration.ofHours(4)),
                 ),
             restClient = mockk<RestClient>(),
         )
@@ -75,7 +75,7 @@ class GitHubReleaseFeedClientTest {
     fun `accepts the same release once it has settled`() {
         val releases = listOf(release("v0.0.22", published = tooRecent))
 
-        val later = tooRecent.plus(Duration.ofHours(25))
+        val later = tooRecent.plus(Duration.ofHours(5))
 
         assertNull(client.selectLatest(releases, now))
         assertEquals(SemanticVersion(0, 0, 22), client.selectLatest(releases, later))

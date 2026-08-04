@@ -69,7 +69,7 @@ tabmates:
       token: ${TABMATES_RELEASE_FEED_TOKEN:}
       # A tag exists before Play Store review and staged rollout finish. To advertise sooner,
       # override manually: redis-cli SET client_version:latest <version>
-      settle-duration: ${TABMATES_RELEASE_SETTLE:24h}
+      settle-duration: ${TABMATES_RELEASE_SETTLE:4h}
       poll-interval: ${TABMATES_RELEASE_POLL:30m}
     # Where a blocked client of each platform is sent. Not a version, so it stays per platform — but
     # these are stable values, so they carry real defaults and normally need no env var at all.
