@@ -34,13 +34,7 @@ class EmailService(
     ) {
         logger.info("Sending verification email to user $userId")
 
-        val verificationUrl =
-            UriComponentsBuilder
-                .fromUriString("${baseUrl.trimEnd('/')}/api/auth/verify")
-                .queryParam("token", token)
-                .encode()
-                .build()
-                .toUriString()
+        val verificationUrl = clientUrl("verify", token)
 
         val htmlContent =
             templateService.processTemplate(
@@ -68,13 +62,7 @@ class EmailService(
     ) {
         logger.info("Sending password reset email for user $userId")
 
-        val resetPasswordUrl =
-            UriComponentsBuilder
-                .fromUriString("${baseUrl.trimEnd('/')}/api/auth/reset-password")
-                .queryParam("token", token)
-                .encode()
-                .build()
-                .toUriString()
+        val resetPasswordUrl = clientUrl("reset-password", token)
 
         val htmlContent =
             templateService.processTemplate(
@@ -107,13 +95,7 @@ class EmailService(
     ) {
         logger.info("Sending migration verification email to user $userId")
 
-        val verificationUrl =
-            UriComponentsBuilder
-                .fromUriString("${baseUrl.trimEnd('/')}/api/auth/verify")
-                .queryParam("token", token)
-                .encode()
-                .build()
-                .toUriString()
+        val verificationUrl = clientUrl("verify", token)
 
         val htmlContent =
             templateService.processTemplate(
@@ -140,13 +122,7 @@ class EmailService(
     ) {
         logger.info("Sending email change verification to user $userId")
 
-        val verificationUrl =
-            UriComponentsBuilder
-                .fromUriString("${baseUrl.trimEnd('/')}/api/auth/verify")
-                .queryParam("token", token)
-                .encode()
-                .build()
-                .toUriString()
+        val verificationUrl = clientUrl("verify", token)
 
         val htmlContent =
             templateService.processTemplate(
@@ -189,6 +165,18 @@ class EmailService(
             htmlContent = htmlContent,
         )
     }
+
+    /** Builds `{public}/{route}/{token}` – the token is a path segment, not a query parameter. */
+    private fun clientUrl(
+        route: String,
+        token: String,
+    ): String =
+        UriComponentsBuilder
+            .fromUriString(baseUrl.trimEnd('/'))
+            .pathSegment(route, token)
+            .encode()
+            .build()
+            .toUriString()
 
     private fun sendHtmlEmail(
         to: String,
