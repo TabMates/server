@@ -319,6 +319,58 @@ class UserProfileServiceTest {
     }
 
     @Test
+    fun `deleteInactiveAccount removes a registered user without checking a password`() {
+        val user = registeredUser()
+        every { registeredUserRepository.findById(userId) } returns Optional.of(user)
+
+        service.deleteInactiveAccount(userId)
+
+        verify(exactly = 1) { refreshTokenRepository.deleteByUserId(userId) }
+        verify(exactly = 1) { emailVerificationTokenRepository.deleteByUser(user) }
+        verify(exactly = 1) { passwordResetTokenRepository.deleteByUser(user) }
+        verify(exactly = 1) { registeredUserRepository.delete(user) }
+        verify(exactly = 1) { pendingUserDeletionRepository.save(any()) }
+        verify(exactly = 1) {
+            applicationEventPublisher.publishEvent(
+                UserDeletionCommittedEvent(userId = userId, username = "alice"),
+            )
+        }
+        // The system path has no session to prove a password against; it must never consult one.
+        verify(exactly = 0) { passwordEncoder.matches(any(), any()) }
+    }
+
+    @Test
+    fun `deleteInactiveAccount removes an anonymous user and enqueues the cascade`() {
+        val anonymousUser = AnonymousUserEntity(id = userId, username = "ghost")
+        every { registeredUserRepository.findById(userId) } returns Optional.empty()
+        every { anonymousUserRepository.findById(userId) } returns Optional.of(anonymousUser)
+
+        service.deleteInactiveAccount(userId)
+
+        verify(exactly = 1) { refreshTokenRepository.deleteByUserId(userId) }
+        verify(exactly = 1) { accountMigrationService.deletePendingMigration(userId) }
+        verify(exactly = 1) { anonymousUserRepository.delete(anonymousUser) }
+        verify(exactly = 1) {
+            applicationEventPublisher.publishEvent(
+                UserDeletionCommittedEvent(userId = userId, username = "ghost"),
+            )
+        }
+        verify(exactly = 0) { passwordEncoder.matches(any(), any()) }
+    }
+
+    @Test
+    fun `deleteInactiveAccount throws when the account is already gone`() {
+        every { registeredUserRepository.findById(userId) } returns Optional.empty()
+        every { anonymousUserRepository.findById(userId) } returns Optional.empty()
+
+        // AccountRetentionProcessor relies on this to detect a lost race rather than double-deleting.
+        assertThrows<UserNotFoundException> { service.deleteInactiveAccount(userId) }
+
+        verify(exactly = 0) { pendingUserDeletionRepository.save(any()) }
+        verify(exactly = 0) { applicationEventPublisher.publishEvent(any()) }
+    }
+
+    @Test
     fun `deleteAccount throws when the user exists in neither table`() {
         every { registeredUserRepository.findById(userId) } returns Optional.empty()
         every { anonymousUserRepository.findById(userId) } returns Optional.empty()

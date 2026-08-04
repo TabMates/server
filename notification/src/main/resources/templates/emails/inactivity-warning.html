@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{emails/layout :: layout(~{::content}, 'Your TabMates account will be deleted soon')}">
+<body>
+<td th:fragment="content"
+    style="padding:36px 40px; color:#4a3526; font-size:16px; line-height:1.6; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+    <h1 style="margin:0 0 20px 0; color:#612000; font-size:24px; font-weight:bold;">
+        We're about to delete your account, <span th:text="${username}">User</span>
+    </h1>
+
+    <p style="margin:0 0 16px 0;">
+        You last signed in to TabMates on
+        <strong th:text="${lastSignInDate}">1 January 2025</strong>. To avoid keeping data nobody
+        uses, your account is scheduled for deletion on
+        <strong th:text="${scheduledDeletionDate}">1 January 2027</strong>.
+    </p>
+
+    <p style="margin:0 0 24px 0;">
+        <strong style="color:#612000;">Just sign in to keep it.</strong> That's all it takes — signing
+        in cancels the deletion and you won't hear from us about this again.
+    </p>
+
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px 0;">
+        <tr>
+            <td style="border-radius:6px; background-color:#612000;">
+                <a th:href="${signInUrl}" href="#"
+                   style="display:inline-block; padding:14px 28px; color:#ffffff; font-size:16px; font-weight:bold; text-decoration:none; border-radius:6px;">
+                    Sign in to TabMates
+                </a>
+            </td>
+        </tr>
+    </table>
+
+    <div style="margin-top:32px; padding-top:20px; border-top:1px solid #e8dcc4; color:#6b5d4f; font-size:14px;">
+        <p style="margin:0 0 8px 0;"><strong style="color:#612000;">What gets deleted?</strong></p>
+        <p style="margin:0;">
+            Your account, your devices, and any group where you were the last remaining member —
+            including its expenses and history. Groups you share with other people stay with them;
+            your past entries there remain so their balances still add up, but your name and email
+            are removed. This cannot be undone.
+        </p>
+    </div>
+</td>
+</body>
+</html>

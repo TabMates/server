@@ -98,6 +98,9 @@ services:
       TABMATES_API_KEY: ${TABMATES_API_KEY:-local-api-key}
       TABMATES_PUBLIC_BASE_URL: ${TABMATES_PUBLIC_BASE_URL:-http://localhost:8080}
       CURRENCY_EXCHANGE_API_KEY: ${CURRENCY_EXCHANGE_API_KEY:-dummy}
+      # Inactivity account sweep, off unless you set it. Thresholds live in application.yml; read
+      # the note in application-production.yml before turning it on anywhere with real accounts.
+      TABMATES_ACCOUNT_RETENTION_ENABLED: ${TABMATES_ACCOUNT_RETENTION_ENABLED:-false}
 
       # Required: FirebasePushNotificationService rethrows on failure, so the server does not
       # start without a parseable service-account JSON. See .env.example.
