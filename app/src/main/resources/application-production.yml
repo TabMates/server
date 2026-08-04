@@ -12,6 +12,27 @@ nginx:
   require-proxy: true
 
 tabmates:
+  account-retention:
+    # Deletes accounts nobody has signed in to for inactivity-threshold-days, warning registered
+    # users warning-lead-time-days ahead. Both live in application.yml and default to 730 and 30;
+    # this is the only one exposed as an env var, because it is the only one worth changing without
+    # a code review. Guests are deleted on the same clock but never warned — they have no address.
+    #
+    # Off unless this is set. It is the only switch, so turning it on starts deleting real accounts
+    # on the next sweep-cron tick — there is no rehearsal mode. Size the blast radius from SQL
+    # first, substituting whatever inactivity-threshold-days actually is:
+    #   SELECT count(*) FROM user_service.users_registered
+    #    WHERE last_signed_in_at < now() - interval '730 days';
+    # Eligibility is nothing but that predicate, so the query is the policy. If it misfires, unset
+    # this and redeploy; already-deleted accounts do not come back.
+    #
+    # ON FIRST ENABLE, THAT COHORT IS DELETED WITHOUT ANY WARNING EMAIL. The warning window is
+    # [deletion cutoff, warning cutoff) — accounts already past the deletion cutoff were never in
+    # it, and no warning can be retro-issued because nothing is scheduled ahead of time. Only users
+    # who cross the warning cutoff while the sweep is already running ever get warned. If that
+    # cohort should be warned first, raise inactivity-threshold-days above the oldest dormant
+    # account, enable, and walk it back down in warning-lead-time-days steps.
+    enabled: ${TABMATES_ACCOUNT_RETENTION_ENABLED:false}
   api-key: ${TABMATES_API_KEY}
   # Public web host where users land (deep links + emailed verify/reset links), e.g.
   # https://app.tabmates.de. Decoupled from the API host; also the trusted websocket origin.

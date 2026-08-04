@@ -18,6 +18,7 @@ import java.time.Instant
     schema = "user_service",
     indexes = [
         Index(name = "idx_users_email", columnList = "email"),
+        Index(name = "idx_users_registered_last_signed_in_at", columnList = "last_signed_in_at"),
     ],
 )
 class RegisteredUserEntity(
@@ -40,4 +41,11 @@ class RegisteredUserEntity(
     var updatedAt: Instant = Instant.now(),
     @Column(name = "last_signed_in_at", nullable = false)
     var lastSignedInAt: Instant = Instant.now(),
+    /**
+     * When the inactivity-deletion warning was sent for the *current* dormancy stretch. Only an
+     * idempotency guard, so the warning isn't re-sent every day of the grace period — eligibility
+     * itself is derived from [lastSignedInAt]. Cleared on sign-in, which starts a fresh stretch.
+     */
+    @Column(name = "deletion_warning_sent_at")
+    var deletionWarningSentAt: Instant? = null,
 )

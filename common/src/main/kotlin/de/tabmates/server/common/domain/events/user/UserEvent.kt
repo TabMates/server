@@ -96,6 +96,26 @@ sealed class UserEvent(
         override val eventKey: String = UserEventConstants.USER_EMAIL_UPDATED,
     ) : UserEvent(), TabMatesEvent
 
+    /**
+     * The account has been dormant long enough that the retention sweep will delete it at
+     * [scheduledDeletionAt] unless the user signs in first.
+     *
+     * Both dates are carried rather than derived downstream: the thresholds are configurable, so
+     * anything that restates them ("inactive for two years") is a claim that can silently go false.
+     * [lastSignedInAt] and [scheduledDeletionAt] are facts about this account and stay true whatever
+     * the policy is set to.
+     *
+     * Guests never produce this event — they have no address to warn.
+     */
+    data class InactivityWarning(
+        val userId: UserId,
+        val email: String,
+        val username: String,
+        val lastSignedInAt: Instant,
+        val scheduledDeletionAt: Instant,
+        override val eventKey: String = UserEventConstants.USER_INACTIVITY_WARNING,
+    ) : UserEvent(), TabMatesEvent
+
     data class Deleted(
         val userId: UserId,
         val username: String,

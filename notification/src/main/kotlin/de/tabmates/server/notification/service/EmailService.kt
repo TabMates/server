@@ -12,6 +12,10 @@ import org.springframework.mail.javamail.MimeMessageHelper
 import org.springframework.stereotype.Service
 import org.springframework.web.util.UriComponentsBuilder
 import java.time.Duration
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @Service
 class EmailService(
@@ -166,6 +170,39 @@ class EmailService(
         )
     }
 
+    /**
+     * Final notice before the retention sweep deletes a dormant account. Carries no token: there is
+     * nothing to confirm, and signing in is what cancels the deletion, so the call to action is
+     * simply the app itself.
+     */
+    fun sendInactivityWarningEmail(
+        email: String,
+        username: String,
+        userId: UserId,
+        lastSignedInAt: Instant,
+        scheduledDeletionAt: Instant,
+    ) {
+        logger.info("Sending inactivity deletion warning to user $userId")
+
+        val htmlContent =
+            templateService.processTemplate(
+                templateName = "emails/inactivity-warning",
+                variables =
+                    mapOf(
+                        "username" to username,
+                        "lastSignInDate" to DELETION_DATE_FORMAT.format(lastSignedInAt),
+                        "scheduledDeletionDate" to DELETION_DATE_FORMAT.format(scheduledDeletionAt),
+                        "signInUrl" to baseUrl.trimEnd('/'),
+                    ),
+            )
+
+        sendHtmlEmail(
+            to = email,
+            subject = "Your TabMates account will be deleted soon",
+            htmlContent = htmlContent,
+        )
+    }
+
     /** Builds `{public}/{route}/{token}` – the token is a path segment, not a query parameter. */
     private fun clientUrl(
         route: String,
@@ -259,5 +296,13 @@ class EmailService(
             subject = "TabMates email quota alert – $count/${emailQuotaConfig.threshold} emails sent",
             htmlContent = htmlContent,
         )
+    }
+
+    companion object {
+        /** UTC, because the deletion cutoff is evaluated in UTC and we cannot know the reader's zone. */
+        private val DELETION_DATE_FORMAT: DateTimeFormatter =
+            DateTimeFormatter
+                .ofPattern("d MMMM yyyy", Locale.ENGLISH)
+                .withZone(ZoneOffset.UTC)
     }
 }

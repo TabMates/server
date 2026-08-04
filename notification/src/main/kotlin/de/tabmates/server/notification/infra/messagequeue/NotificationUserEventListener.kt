@@ -73,6 +73,16 @@ class NotificationUserEventListener(
                 )
             }
 
+            is UserEvent.InactivityWarning -> {
+                emailService.sendInactivityWarningEmail(
+                    email = event.email,
+                    username = event.username,
+                    userId = event.userId,
+                    lastSignedInAt = event.lastSignedInAt,
+                    scheduledDeletionAt = event.scheduledDeletionAt,
+                )
+            }
+
             is UserEvent.Deleted -> {
                 pushNotificationService.deleteAllDevicesForUser(event.userId)
             }

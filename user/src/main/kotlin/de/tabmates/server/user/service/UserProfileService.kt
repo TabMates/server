@@ -10,8 +10,10 @@ import de.tabmates.server.user.domain.exception.UserAlreadyExistsException
 import de.tabmates.server.user.domain.exception.UserNotFoundException
 import de.tabmates.server.user.domain.model.User
 import de.tabmates.server.user.domain.model.UserWithPendingEmail
+import de.tabmates.server.user.infra.database.entities.AnonymousUserEntity
 import de.tabmates.server.user.infra.database.entities.EmailVerificationTokenPurpose
 import de.tabmates.server.user.infra.database.entities.PendingUserDeletionEntity
+import de.tabmates.server.user.infra.database.entities.RegisteredUserEntity
 import de.tabmates.server.user.infra.database.mappers.toUser
 import de.tabmates.server.user.infra.database.repositories.AnonymousUserRepository
 import de.tabmates.server.user.infra.database.repositories.EmailVerificationTokenRepository
@@ -163,29 +165,66 @@ class UserProfileService(
         password: String?,
     ) {
         val registeredUser = registeredUserRepository.findByIdOrNull(userId)
-        val username: String
 
         if (registeredUser != null) {
             if (password == null || !passwordEncoder.matches(password, registeredUser.hashedPassword)) {
                 throw InvalidCredentialsException()
             }
-            username = registeredUser.username
-
-            refreshTokenRepository.deleteByUserId(userId)
-            emailVerificationTokenRepository.deleteByUser(registeredUser)
-            passwordResetTokenRepository.deleteByUser(registeredUser)
-            registeredUserRepository.delete(registeredUser)
-        } else {
-            val anonymousUser = anonymousUserRepository.findByIdOrNull(userId) ?: throw UserNotFoundException()
-            username = anonymousUser.username
-
-            refreshTokenRepository.deleteByUserId(userId)
-            // An outstanding migration link would otherwise re-create this account as a registered
-            // user long after it was deleted.
-            accountMigrationService.deletePendingMigration(userId)
-            anonymousUserRepository.delete(anonymousUser)
+            deleteRegisteredUser(registeredUser)
+            return
         }
 
+        val anonymousUser = anonymousUserRepository.findByIdOrNull(userId) ?: throw UserNotFoundException()
+        deleteAnonymousUser(anonymousUser)
+    }
+
+    /**
+     * System-initiated deletion for the inactivity-retention sweep. There is no password because
+     * there is no interactive session to prove one against; eligibility is established by the caller
+     * (see `AccountRetentionSweeper`), and this only runs the same cascade [deleteAccount] does.
+     *
+     * Throws [UserNotFoundException] if the account is already gone — that is the caller's signal
+     * that another instance, or the user themselves, got there first.
+     */
+    @Transactional
+    fun deleteInactiveAccount(userId: UserId) {
+        val registeredUser = registeredUserRepository.findByIdOrNull(userId)
+        if (registeredUser != null) {
+            deleteRegisteredUser(registeredUser)
+            return
+        }
+
+        val anonymousUser = anonymousUserRepository.findByIdOrNull(userId) ?: throw UserNotFoundException()
+        deleteAnonymousUser(anonymousUser)
+    }
+
+    private fun deleteRegisteredUser(user: RegisteredUserEntity) {
+        val userId = requireNotNull(user.id) { "Persisted registered user without an id" }
+
+        refreshTokenRepository.deleteByUserId(userId)
+        emailVerificationTokenRepository.deleteByUser(user)
+        passwordResetTokenRepository.deleteByUser(user)
+        registeredUserRepository.delete(user)
+
+        enqueueDeletionCascade(userId = userId, username = user.username)
+    }
+
+    private fun deleteAnonymousUser(user: AnonymousUserEntity) {
+        val userId = requireNotNull(user.id) { "Persisted anonymous user without an id" }
+
+        refreshTokenRepository.deleteByUserId(userId)
+        // An outstanding migration link would otherwise re-create this account as a registered
+        // user long after it was deleted.
+        accountMigrationService.deletePendingMigration(userId)
+        anonymousUserRepository.delete(user)
+
+        enqueueDeletionCascade(userId = userId, username = user.username)
+    }
+
+    private fun enqueueDeletionCascade(
+        userId: UserId,
+        username: String,
+    ) {
         pendingUserDeletionRepository.save(PendingUserDeletionEntity(userId = userId, username = username))
         applicationEventPublisher.publishEvent(UserDeletionCommittedEvent(userId = userId, username = username))
     }

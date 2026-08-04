@@ -18,6 +18,7 @@ import java.time.Instant
     schema = "user_service",
     indexes = [
         Index(name = "idx_users_id", columnList = "id"),
+        Index(name = "idx_users_anonymous_last_signed_in_at", columnList = "last_signed_in_at"),
     ],
 )
 class AnonymousUserEntity(

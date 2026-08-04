@@ -125,6 +125,19 @@ tabmates:
       window-hours: 24
       alert-email: "${TABMATES_QUOTA_ALERT_EMAIL:}"
       alert-milestones: 100,250,400
+  account-retention:
+    # Off by default: this job deletes accounts irreversibly, so each environment turns it on
+    # deliberately rather than inheriting it from the image.
+    enabled: false
+    inactivity-threshold-days: 730
+    warning-lead-time-days: 30
+    # Warnings share tabmates.email.quota.limit with all other transactional mail — keep well under.
+    warning-batch-size: 50
+    deletion-batch-size: 200
+    # Every @Scheduled job in this app shares one single-threaded pool, so jobs at the same cron
+    # slot serialise. This one is offset from the 03:00 token cleanups for that reason — it is not
+    # on a pool of its own, and anything else put at 03:30 will queue behind it.
+    sweep-cron: "0 30 3 * * *"
   currency-api:
     api-key: "${CURRENCY_EXCHANGE_API_KEY}"
     base-url: "https://api.currencyapi.com"
