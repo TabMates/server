@@ -15,6 +15,8 @@ import de.tabmates.server.groups.domain.event.GroupDeletedEvent
 import de.tabmates.server.groups.domain.event.GroupMetadataChangedEvent
 import de.tabmates.server.groups.domain.event.GroupParticipantJoinedEvent
 import de.tabmates.server.groups.domain.event.GroupParticipantLeftEvent
+import de.tabmates.server.groups.domain.exception.CannotRemoveGroupCreatorException
+import de.tabmates.server.groups.domain.exception.CannotRemoveSelfException
 import de.tabmates.server.groups.domain.exception.GroupNotFoundException
 import de.tabmates.server.groups.domain.exception.GroupParticipantNotFoundException
 import de.tabmates.server.groups.domain.exception.InvalidInviteTokenException
@@ -259,31 +261,17 @@ class GroupService(
             group.participants.firstOrNull { it.userId == userId }
                 ?: throw GroupParticipantNotFoundException(userId)
 
-        // A group is alive only while it still has a real member. Placeholders (and any anonymized
-        // DELETED rows, which are never in the membership set) do not keep it alive: once the last
-        // REGISTERED/ANONYMOUS user leaves, the group is dead and everything it owns is removed.
-        val hasRemainingRealUser =
-            (group.participants - participantToRemove).any {
-                it.userType == UserTypeDatabase.REGISTERED || it.userType == UserTypeDatabase.ANONYMOUS
-            }
-        if (!hasRemainingRealUser) {
+        if (isLastRealMember(group, participantToRemove)) {
             deleteGroupAndCleanup(group)
             return
         }
 
-        groupRepository.save(
-            group.apply {
-                this.participants = group.participants - participantToRemove
-                // See addParticipantsToGroupInternal: bump the change cursor explicitly so a
-                // remaining member's delta sync picks up the membership change.
-                this.updatedAt = Instant.now()
-            },
-        )
+        detachParticipant(group, participantToRemove)
 
-        // MEMBER_LEFT, never MEMBER_REMOVED: this method is reached only from self-leave
-        // (DELETE /api/group/{groupId}/leave) and from removeUserFromAllGroups during account
-        // deletion. There is no remove-another-member endpoint, so actor and target are always the
-        // same person and inventing a removal would describe an action the API cannot perform.
+        // MEMBER_LEFT, never MEMBER_REMOVED: this method covers only departures a user brought on
+        // themselves — self-leave (DELETE /api/group/{groupId}/leave) and removeUserFromAllGroups
+        // during account deletion — so actor and target are always the same person. Being removed
+        // by someone else is removeParticipant's job, and that is what writes MEMBER_REMOVED.
         recordMembershipChange(
             groupId = groupId,
             userId = userId,
@@ -300,6 +288,131 @@ class GroupService(
             ),
         )
     }
+
+    /**
+     * Removes someone else from the group. Any member may do this to any other member or
+     * placeholder; the creator alone is untouchable. Removing yourself is rejected rather than
+     * silently forwarded, so `MEMBER_LEFT` keeps meaning "went of their own accord" and
+     * `MEMBER_REMOVED` "was shown the door" — the two are not interchangeable in the feed.
+     *
+     * The removed participant's row and all of their expenses, splits and history stay exactly as
+     * they are; only the membership is dropped, so the group's past still adds up. This mirrors
+     * what leaving does, and applies to placeholders too.
+     */
+    @Transactional
+    fun removeParticipant(
+        groupId: GroupId,
+        removerId: UserId,
+        targetUserId: UserId,
+    ) {
+        val group =
+            groupRepository.findByIdOrNull(groupId)
+                ?: throw GroupNotFoundException()
+
+        // Membership of the caller is checked before anything is said about the target, so a
+        // non-member cannot use the response to probe who is in the group.
+        val remover =
+            group.participants.firstOrNull { it.userId == removerId }
+                ?: throw ForbiddenException()
+
+        val participantToRemove =
+            group.participants.firstOrNull { it.userId == targetUserId }
+                ?: throw GroupParticipantNotFoundException(targetUserId)
+
+        // Ordered before the creator check on purpose: a creator aiming at themselves should be
+        // sent to the leave endpoint, which still works for them, rather than be told creators can
+        // never be removed — which would be true of everyone else but not of them.
+        if (targetUserId == removerId) {
+            throw CannotRemoveSelfException()
+        }
+        if (targetUserId == group.creator.userId) {
+            throw CannotRemoveGroupCreatorException()
+        }
+
+        // The remover holds a valid token, so they are a REGISTERED/ANONYMOUS participant, and they
+        // are not the one leaving — the group therefore always keeps a real member here. Asserting
+        // it means a future break of that reasoning surfaces as an error instead of quietly
+        // deleting the group and everything in it behind a 200.
+        check(!isLastRealMember(group, participantToRemove)) {
+            "removeParticipant must never empty group $groupId: remover $removerId should remain a member"
+        }
+
+        // Read before detachParticipant mutates the set in place. These are the people still in the
+        // group afterwards; the removed user hears about it through their own event below.
+        val remainingParticipantIds = (group.participants - participantToRemove).map { it.userId }.toSet()
+
+        detachParticipant(group, participantToRemove)
+
+        recordMembershipChange(
+            groupId = groupId,
+            userId = targetUserId,
+            username = participantToRemove.username,
+            actorId = removerId,
+            activityType = ActivityType.MEMBER_REMOVED,
+            membershipChangeType = MembershipChangeType.REMOVED,
+        )
+
+        applicationEventPublisher.publishEvent(
+            GroupParticipantLeftEvent(
+                groupId = groupId,
+                userId = targetUserId,
+                removedByUserId = removerId,
+            ),
+        )
+
+        // Two events for one removal because push content is rendered once per locale for a whole
+        // recipient set: the only way the removed user reads "Ann removed you" while everyone else
+        // reads "Ann removed Bo" is to give each audience its own event.
+        eventPublisher.publish(
+            event =
+                TabGroupEvent.ParticipantRemoved(
+                    groupId = groupId,
+                    groupName = group.title,
+                    actorId = removerId,
+                    actorUsername = remover.username,
+                    removedUserId = targetUserId,
+                    removedUsername = participantToRemove.username,
+                    recipientUserIds = remainingParticipantIds,
+                ),
+        )
+        eventPublisher.publish(
+            event =
+                TabGroupEvent.RemovedFromGroup(
+                    groupId = groupId,
+                    groupName = group.title,
+                    actorId = removerId,
+                    actorUsername = remover.username,
+                    removedUserId = targetUserId,
+                    recipientUserIds = setOf(targetUserId),
+                ),
+        )
+    }
+
+    /**
+     * A group is alive only while it still has a real member. Placeholders (and any anonymized
+     * DELETED rows, which are never in the membership set) do not keep it alive: once the last
+     * REGISTERED/ANONYMOUS user leaves, the group is dead and everything it owns is removed.
+     */
+    private fun isLastRealMember(
+        group: GroupEntity,
+        leaving: GroupParticipantEntity,
+    ): Boolean =
+        (group.participants - leaving).none {
+            it.userType == UserTypeDatabase.REGISTERED || it.userType == UserTypeDatabase.ANONYMOUS
+        }
+
+    private fun detachParticipant(
+        group: GroupEntity,
+        participant: GroupParticipantEntity,
+    ): GroupEntity =
+        groupRepository.save(
+            group.apply {
+                this.participants = group.participants - participant
+                // See addParticipantsToGroupInternal: bump the change cursor explicitly so a
+                // remaining member's delta sync picks up the membership change.
+                this.updatedAt = Instant.now()
+            },
+        )
 
     /**
      * Deletes a group whose last real member just left, along with everything it owns and any now

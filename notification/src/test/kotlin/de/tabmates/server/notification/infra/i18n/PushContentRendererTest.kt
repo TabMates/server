@@ -98,6 +98,50 @@ class PushContentRendererTest {
         assertEquals("Carol ist Rome Trip beigetreten", german.body)
     }
 
+    /**
+     * A removal is rendered twice, from two events, because content is produced once per locale for
+     * a whole recipient set — the second person "you" is only safe on the event whose audience is
+     * the removed user alone.
+     */
+    @Test
+    fun `the removed user is addressed directly, the remaining members in the third person`() {
+        val groupId = UUID.randomUUID()
+        val actorId = UUID.randomUUID()
+        val removedId = UUID.randomUUID()
+
+        val toOthers =
+            TabGroupEvent.ParticipantRemoved(
+                groupId = groupId,
+                groupName = "Rome Trip",
+                actorId = actorId,
+                actorUsername = "Anna",
+                removedUserId = removedId,
+                removedUsername = "Carol",
+                recipientUserIds = emptySet(),
+            )
+        val toRemovedUser =
+            TabGroupEvent.RemovedFromGroup(
+                groupId = groupId,
+                groupName = "Rome Trip",
+                actorId = actorId,
+                actorUsername = "Anna",
+                removedUserId = removedId,
+                recipientUserIds = setOf(removedId),
+            )
+
+        val others = renderer.render(toOthers, Locale.ENGLISH)
+        assertEquals("Member removed from Rome Trip", others.title)
+        assertEquals("Anna removed Carol from Rome Trip", others.body)
+        assertEquals("members", others.channelId)
+        assertEquals("Anna hat Carol aus Rome Trip entfernt", renderer.render(toOthers, Locale.GERMAN).body)
+
+        val removed = renderer.render(toRemovedUser, Locale.ENGLISH)
+        assertEquals("Removed from Rome Trip", removed.title)
+        assertEquals("Anna removed you from Rome Trip", removed.body)
+        assertEquals("members", removed.channelId)
+        assertEquals("Anna hat dich aus Rome Trip entfernt", renderer.render(toRemovedUser, Locale.GERMAN).body)
+    }
+
     @Test
     fun `unsupported locale falls back to English`() {
         assertEquals(Locale.ENGLISH, PushContentRenderer.resolveLocale("fr-FR"))

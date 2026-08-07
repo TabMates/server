@@ -12,6 +12,7 @@ import de.tabmates.server.groups.api.dto.ws.IncomingWebSocketMessageType
 import de.tabmates.server.groups.api.dto.ws.NewTabEntryDto
 import de.tabmates.server.groups.api.dto.ws.OutgoingWebSocketMessage
 import de.tabmates.server.groups.api.dto.ws.OutgoingWebSocketMessageType
+import de.tabmates.server.groups.api.dto.ws.RemovedFromGroupDto
 import de.tabmates.server.groups.api.mappers.toTabEntry
 import de.tabmates.server.groups.api.mappers.toTabEntryDto
 import de.tabmates.server.groups.domain.event.ActivityRecordedEvent
@@ -571,6 +572,24 @@ class TabGroupWebSocketHandler(
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     fun onLeftGroup(event: GroupParticipantLeftEvent) {
+        // Before the prune below, so the frame is sent while this user is unambiguously still
+        // routed. Someone who left on their own already knows and gets nothing.
+        if (event.removedByUserId != null) {
+            sendToUser(
+                userId = event.userId,
+                message =
+                    OutgoingWebSocketMessage(
+                        type = OutgoingWebSocketMessageType.REMOVED_FROM_GROUP,
+                        payload =
+                            objectMapper.writeValueAsString(
+                                RemovedFromGroupDto(
+                                    groupId = event.groupId,
+                                ),
+                            ),
+                    ),
+            )
+        }
+
         connectionLock.write {
             userGroupIds.compute(event.userId) { _, existingGroupIds ->
                 existingGroupIds

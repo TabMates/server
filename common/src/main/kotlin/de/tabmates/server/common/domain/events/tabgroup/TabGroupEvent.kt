@@ -84,4 +84,37 @@ sealed class TabGroupEvent(
         override val recipientUserIds: Set<UserId>,
         override val eventKey: String = TabGroupEventConstants.TABGROUP_PARTICIPANTS_JOINED,
     ) : TabGroupEvent()
+
+    /**
+     * Someone was removed from a group, told to the members who remain. Its counterpart
+     * [RemovedFromGroup] carries the same removal to the removed user alone.
+     *
+     * The two exist separately because content is rendered once per locale for a whole recipient
+     * set, not per recipient — one event therefore cannot say "Ann removed you" to the target and
+     * "Ann removed Bo" to everyone else. Splitting the audiences is what makes both texts possible.
+     */
+    data class ParticipantRemoved(
+        override val groupId: GroupId,
+        override val groupName: String,
+        override val actorId: UserId,
+        override val actorUsername: String,
+        val removedUserId: UserId,
+        val removedUsername: String,
+        override val recipientUserIds: Set<UserId>,
+        override val eventKey: String = TabGroupEventConstants.TABGROUP_PARTICIPANT_REMOVED,
+    ) : TabGroupEvent()
+
+    /**
+     * The removed user's half of a removal — see [ParticipantRemoved]. [recipientUserIds] holds
+     * exactly [removedUserId], who by then is no longer a member of the group.
+     */
+    data class RemovedFromGroup(
+        override val groupId: GroupId,
+        override val groupName: String,
+        override val actorId: UserId,
+        override val actorUsername: String,
+        val removedUserId: UserId,
+        override val recipientUserIds: Set<UserId>,
+        override val eventKey: String = TabGroupEventConstants.TABGROUP_REMOVED_FROM_GROUP,
+    ) : TabGroupEvent()
 }

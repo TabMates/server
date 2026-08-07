@@ -16,6 +16,15 @@ enum class OutgoingWebSocketMessageType {
      * activity mirror up to date live without a second mapper or a re-poll.
      */
     ACTIVITY_EVENT,
+
+    /**
+     * One `RemovedFromGroupDto`, unicast to the user another member just removed.
+     *
+     * They cannot learn this from [GROUP_METADATA_CHANGED] like everyone else: that frame is a
+     * group broadcast, and by the time it goes out the removed user is no longer routed to the
+     * group. This is the one membership change the affected party has to be told about directly.
+     */
+    REMOVED_FROM_GROUP,
     ERROR,
 
     /**

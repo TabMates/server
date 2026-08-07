@@ -251,10 +251,10 @@ class GroupActivityWriteSiteTest {
     }
 
     @Test
-    fun `MEMBER_REMOVED is never emitted by any reachable path`() {
-        // There is no remove-another-member endpoint: removeParticipantFromGroup is only reached
-        // from self-leave and from account deletion. The enum constant exists for the client, but
-        // emitting it here would describe an action this API cannot perform.
+    fun `the leave path never emits MEMBER_REMOVED, even during account deletion`() {
+        // removeParticipantFromGroup covers only departures the member brought on themselves, so
+        // actor and target are the same person and MEMBER_LEFT is the honest description. Removal
+        // by someone else lives in removeParticipant — see GroupRemoveParticipantTest.
         val requester = participant(requesterId)
         val other = participant(otherId)
         every { groupRepository.findById(groupId) } returns Optional.of(group(setOf(requester, other)))

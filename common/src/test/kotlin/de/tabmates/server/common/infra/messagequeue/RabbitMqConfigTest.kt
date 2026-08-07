@@ -97,6 +97,23 @@ class RabbitMqConfigTest {
                     joinedUsernames = listOf("carol"),
                     recipientUserIds = recipients,
                 ),
+                TabGroupEvent.ParticipantRemoved(
+                    groupId = groupId,
+                    groupName = "Rome Trip",
+                    actorId = actorId,
+                    actorUsername = "alice",
+                    removedUserId = UUID.randomUUID(),
+                    removedUsername = "carol",
+                    recipientUserIds = recipients,
+                ),
+                TabGroupEvent.RemovedFromGroup(
+                    groupId = groupId,
+                    groupName = "Rome Trip",
+                    actorId = actorId,
+                    actorUsername = "alice",
+                    removedUserId = UUID.randomUUID(),
+                    recipientUserIds = recipients,
+                ),
             )
 
         events.forEach { event ->

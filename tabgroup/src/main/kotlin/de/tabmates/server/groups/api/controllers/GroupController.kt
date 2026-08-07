@@ -2,6 +2,7 @@ package de.tabmates.server.groups.api.controllers
 
 import de.tabmates.server.common.api.util.requestedUserId
 import de.tabmates.server.common.domain.type.GroupId
+import de.tabmates.server.common.domain.type.UserId
 import de.tabmates.server.groups.api.dto.AddNewParticipantToGroupDto
 import de.tabmates.server.groups.api.dto.AddParticipantToGroupDto
 import de.tabmates.server.groups.api.dto.CreateGroupRequestDto
@@ -121,6 +122,18 @@ class GroupController(
         return groupService.removeParticipantFromGroup(
             groupId = groupId,
             userId = requestedUserId,
+        )
+    }
+
+    @DeleteMapping("/{groupId}/participants/{userId}")
+    fun removeGroupParticipant(
+        @PathVariable("groupId") groupId: GroupId,
+        @PathVariable("userId") userId: UserId,
+    ) {
+        return groupService.removeParticipant(
+            groupId = groupId,
+            removerId = requestedUserId,
+            targetUserId = userId,
         )
     }
 
