@@ -1,5 +1,7 @@
 package de.tabmates.server.groups.api.exceptionhandling
 
+import de.tabmates.server.groups.domain.exception.CannotRemoveGroupCreatorException
+import de.tabmates.server.groups.domain.exception.CannotRemoveSelfException
 import de.tabmates.server.groups.domain.exception.GroupNotFoundException
 import de.tabmates.server.groups.domain.exception.GroupParticipantNotFoundException
 import de.tabmates.server.groups.domain.exception.InvalidActivityRequestException
@@ -50,6 +52,22 @@ class TabGroupExceptionHandler {
     fun onParticipantIsNotPlaceholder(e: ParticipantIsNotPlaceholderException) =
         mapOf(
             "code" to "PARTICIPANT_NOT_PLACEHOLDER",
+            "message" to e.message,
+        )
+
+    @ExceptionHandler(CannotRemoveGroupCreatorException::class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    fun onCannotRemoveGroupCreator(e: CannotRemoveGroupCreatorException) =
+        mapOf(
+            "code" to "CANNOT_REMOVE_GROUP_CREATOR",
+            "message" to e.message,
+        )
+
+    @ExceptionHandler(CannotRemoveSelfException::class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    fun onCannotRemoveSelf(e: CannotRemoveSelfException) =
+        mapOf(
+            "code" to "CANNOT_REMOVE_SELF",
             "message" to e.message,
         )
 }

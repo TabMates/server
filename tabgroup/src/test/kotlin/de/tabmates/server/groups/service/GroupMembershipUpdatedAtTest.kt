@@ -109,7 +109,7 @@ class GroupMembershipUpdatedAtTest {
         val other = participant(otherId)
         val group = group(setOf(requester, other))
         val savedSlot = slot<GroupEntity>()
-        every { groupRepository.findById(groupId) } returns Optional.of(group)
+        every { groupRepository.findByIdForUpdate(groupId) } returns group
         every { groupRepository.save(capture(savedSlot)) } answers { firstArg() }
 
         // Removing one of two members leaves the group alive (not the last-member delete branch).
@@ -129,7 +129,7 @@ class GroupMembershipUpdatedAtTest {
                 userType = UserTypeDatabase.PLACEHOLDER,
             )
         val group = group(setOf(requester, placeholder))
-        every { groupRepository.findById(groupId) } returns Optional.of(group)
+        every { groupRepository.findByIdForUpdate(groupId) } returns group
         every { groupParticipantRepository.findCleanupCandidateIdsForGroup(groupId) } returns emptyList()
 
         // Only a placeholder would remain, so the group is dead and must be deleted, not saved.

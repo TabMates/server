@@ -89,6 +89,36 @@ class PushContentRenderer {
                     type = "participants_joined",
                 )
             }
+
+            is TabGroupEvent.ParticipantRemoved -> {
+                RenderedPushContent(
+                    title = message("push.participant_removed.title", arrayOf(event.groupName), locale),
+                    body =
+                        message(
+                            "push.participant_removed.body",
+                            arrayOf(event.actorUsername, event.removedUsername, event.groupName),
+                            locale,
+                        ),
+                    channelId = CHANNEL_MEMBERS,
+                    type = "participant_removed",
+                )
+            }
+
+            // Second-person copy, which is only correct because this event goes to the removed
+            // user alone — see TabGroupEvent.RemovedFromGroup.
+            is TabGroupEvent.RemovedFromGroup -> {
+                RenderedPushContent(
+                    title = message("push.removed_from_group.title", arrayOf(event.groupName), locale),
+                    body =
+                        message(
+                            "push.removed_from_group.body",
+                            arrayOf(event.actorUsername, event.groupName),
+                            locale,
+                        ),
+                    channelId = CHANNEL_MEMBERS,
+                    type = "removed_from_group",
+                )
+            }
         }
     }
 

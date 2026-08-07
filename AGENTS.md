@@ -47,6 +47,10 @@ Modules communicate via RabbitMQ topic exchanges. Pattern:
 
 Queue names live in `common/infra/messagequeue/MessageQueues.kt`; exchange/binding config in `RabbitMqConfig.kt`.
 
+A removal publishes **two** events, `TabGroupEvent.ParticipantRemoved` (to the remaining members) and `TabGroupEvent.RemovedFromGroup` (to the removed user alone). That split is not redundancy: `PushContentRenderer` renders content once per locale for a whole recipient set, so a single event cannot address two audiences differently. Splitting the recipients is what lets one side read "Ann removed you" and the other "Ann removed Bo". Any future event needing per-audience wording has to do the same. Both validate their audience in `init` — a wrong recipient set here is a false statement to a real person, so it is rejected at construction *and* on deserialization rather than trusted from the producer.
+
+Unlike the older `TabGroupEvent` call sites, these two are **not** published inline: `GroupService` raises a Spring `GroupParticipantRemovedEvent` and `GroupRemovalEventRelay` (`tabgroup/infra/messaging/`) sends them from `@TransactionalEventListener(AFTER_COMMIT)`, per the *Rules* below. The remaining inline publishes in `GroupService.addParticipantsToGroupInternal` and `TabEntryService` predate this and still violate that rule.
+
 ### Authentication
 JWT-based stateless auth. The authenticated user's ID is accessed via `requestedUserId` (a top-level `val` from `common/api/util/RequestUserId.kt` that reads `SecurityContextHolder`). Public endpoints are whitelisted in `app/.../SecurityConfig.kt`.
 
@@ -84,6 +88,19 @@ The cascade itself: own-schema rows (refresh/verification/reset tokens, then the
 - Each account is its own transaction inside `AccountRetentionProcessor`, guarded by a per-user `pg_try_advisory_xact_lock`. The sweeper is deliberately **not** `@Transactional`: batch limits exist so no single run holds a transaction across hundreds of cascading deletes, and one failing account must not roll back the ones before it.
 - **Candidate queries return ids, and the processor re-reads inside the lock.** The query commits before the batch drains, so a user who signs in mid-run would otherwise be judged on a stale `last_signed_in_at` and deleted by the very sweep that should have spared them. Never pass a candidate entity into the processor.
 - **On first enable, accounts already past the deletion cutoff are deleted with no warning ever sent** — the warning window is `[deleteCutoff, warnCutoff)`, which they are already past, and nothing is scheduled ahead of time to catch them. Documented in `application-production.yml`; walk the threshold down in stages if that cohort must be warned.
+
+### Group membership
+
+Two ways out of a group, and they must stay distinct:
+
+- `DELETE /api/group/{groupId}/leave` → `GroupService.removeParticipantFromGroup`. The user's own doing. Also the account-deletion cascade's entry point via `removeUserFromAllGroups`, so actor and target are always the same person. Writes `MEMBER_LEFT`/`LEFT`. Deletes the whole group when the last `REGISTERED`/`ANONYMOUS` member leaves (placeholders never keep a group alive).
+- `DELETE /api/group/{groupId}/participants/{userId}` → `GroupService.removeParticipant`. Any member may remove any other member or placeholder. Writes `MEMBER_REMOVED`/`REMOVED` with the remover as actor. Rejects removing yourself (`CANNOT_REMOVE_SELF`, 400 — use leave) and the group creator (`CANNOT_REMOVE_GROUP_CREATOR`, 403). The creator can still leave voluntarily; they are only protected from *other* people.
+
+Both load the group through `GroupRepository.findByIdForUpdate` (`PESSIMISTIC_WRITE`), and any new path that drops a membership must too. `GroupEntity` has no `@Version`, so without the row lock two removals of the same person — or a member removing someone who is leaving at that moment — both pass their checks against the same membership and both write, producing one departure recorded as `MEMBER_LEFT` *and* `MEMBER_REMOVED`, duplicate append-only activity rows, and notifications for a removal that happened once. `removeUserFromAllGroups` locks its groups in sorted id order so two concurrent account deletions cannot deadlock on a shared group.
+
+Do not merge the two into one method with a flag. The feed distinguishes "left" from "was removed" and the second endpoint's guards would then apply to the deletion cascade, which must be able to remove anyone.
+
+**Neither one deletes data.** Only the `group_participants_cross_ref` row goes; the `group_participants` row and every expense, split and history reference survive, so past balances still add up and the departed member's name still renders. This holds for placeholders too — removing one does *not* free its id. Erasure happens only via `GroupParticipantService.anonymizeOrDeleteParticipant` on account deletion, and full participant-row deletion only in `deleteGroupAndCleanup` (group death) or `PlaceholderClaimService` (a claim, which reassigns every reference first). There is no balance or settle-up guard on either path.
 
 ### Client version gate
 Every request to `/api/**` and `/ws/**` must declare its client version, enforced by `ClientVersionFilter` (`user/api/config/ClientVersionFilter.kt`). It is a servlet filter registered **before `ApiKeyFilter`** so a blocked client is answered by the gate rather than with `401` — `/api/auth/refresh` is not exempt, so that ordering is what keeps the update dialog reachable once a token expires. `ClientVersionGateOrderingTest` (`app`) assembles the real chain and asserts it; the unit test cannot, and a reordered `addFilterBefore` would otherwise regress silently.
@@ -127,7 +144,8 @@ Every request to `/api/**` and `/ws/**` must declare its client version, enforce
 Tab entry CRUD operations use raw WebSocket (not STOMP) via `TabGroupWebSocketHandler`. Messages use `IncomingWebSocketMessage`/`OutgoingWebSocketMessage` wrappers with a `type` enum discriminator and JSON `payload` string.
 
 - **Incoming types** (`IncomingWebSocketMessageType`): `NEW_TAB_ENTRY`, `UPDATED_TAB_ENTRY`
-- **Outgoing types** (`OutgoingWebSocketMessageType`): `NEW_TAB_ENTRY`, `UPDATED_TAB_ENTRY`, `TAB_ENTRY_DELETED`, `GROUP_METADATA_CHANGED`, `ACTIVITY_EVENT`, `ERROR`, `ACK`
+- **Outgoing types** (`OutgoingWebSocketMessageType`): `NEW_TAB_ENTRY`, `UPDATED_TAB_ENTRY`, `TAB_ENTRY_DELETED`, `GROUP_METADATA_CHANGED`, `ACTIVITY_EVENT`, `REMOVED_FROM_GROUP`, `ERROR`, `ACK`
+- `REMOVED_FROM_GROUP` is the one membership frame that is **unicast, not broadcast**: `onLeftGroup` sends it to the removed user's own sessions when `GroupParticipantLeftEvent.removedByUserId` is set, before pruning them from the group's routing map. Remaining members get the usual `GROUP_METADATA_CHANGED`; the removed user cannot, because that broadcast no longer reaches them. A self-leave (`removedByUserId == null`) sends nothing extra — that user already knows.
 - `ACTIVITY_EVENT` carries a single `ActivityEventDto` — the same shape `GET /api/activity` returns, so the client has one mapper for both. Published as a Spring `ApplicationEvent` from the write site and broadcast by a `@TransactionalEventListener(AFTER_COMMIT)`, like every other listener in the handler.
 - Auth: JWT access token in `Authorization` header during the WebSocket handshake; token expiry is tracked per-session and enforced via scheduled pings.
 - Per-session rate limiting (30 messages/minute) and ping/pong heartbeat (30 s interval, 60 s timeout) are built into the handler.

@@ -14,10 +14,10 @@ enum class ActivityType {
     MEMBER_LEFT,
 
     /**
-     * Defined but never emitted: there is no remove-another-member endpoint in this codebase.
-     * `GroupService.removeParticipantFromGroup` is reached only from self-leave and from account
-     * deletion, and both write [MEMBER_LEFT]. The constant exists because the client already
-     * handles it, so a future removal endpoint needs no client release to become visible.
+     * Someone was removed from the group by another member — written only by
+     * `GroupService.removeParticipant`, where actor and target are by definition different people.
+     * A departure the member chose is [MEMBER_LEFT] instead; the feed keeps the two apart because
+     * being removed and walking out read very differently to everyone else in the group.
      */
     MEMBER_REMOVED,
     GROUP_CREATED,
