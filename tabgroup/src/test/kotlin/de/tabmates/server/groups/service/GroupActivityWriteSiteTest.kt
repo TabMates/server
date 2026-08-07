@@ -228,7 +228,7 @@ class GroupActivityWriteSiteTest {
     fun `leaving records MEMBER_LEFT and a membership history row`() {
         val requester = participant(requesterId)
         val other = participant(otherId)
-        every { groupRepository.findById(groupId) } returns Optional.of(group(setOf(requester, other)))
+        every { groupRepository.findByIdForUpdate(groupId) } returns group(setOf(requester, other))
         every { groupRepository.save(any()) } answers { firstArg() }
 
         service.removeParticipantFromGroup(groupId = groupId, userId = otherId)
@@ -257,7 +257,7 @@ class GroupActivityWriteSiteTest {
         // by someone else lives in removeParticipant — see GroupRemoveParticipantTest.
         val requester = participant(requesterId)
         val other = participant(otherId)
-        every { groupRepository.findById(groupId) } returns Optional.of(group(setOf(requester, other)))
+        every { groupRepository.findByIdForUpdate(groupId) } returns group(setOf(requester, other))
         every { groupRepository.save(any()) } answers { firstArg() }
 
         service.removeParticipantFromGroup(groupId = groupId, userId = otherId)
@@ -289,7 +289,7 @@ class GroupActivityWriteSiteTest {
                 email = null,
                 userType = UserTypeDatabase.PLACEHOLDER,
             )
-        every { groupRepository.findById(groupId) } returns Optional.of(group(setOf(requester, placeholder)))
+        every { groupRepository.findByIdForUpdate(groupId) } returns group(setOf(requester, placeholder))
         every { groupParticipantRepository.findCleanupCandidateIdsForGroup(groupId) } returns emptyList()
 
         service.removeParticipantFromGroup(groupId = groupId, userId = requesterId)
@@ -313,7 +313,7 @@ class GroupActivityWriteSiteTest {
         // group_participants, so unlike tab_entry_history it neither needs a manual delete nor can
         // block the participant cleanup that follows.
         val requester = participant(requesterId)
-        every { groupRepository.findById(groupId) } returns Optional.of(group(setOf(requester)))
+        every { groupRepository.findByIdForUpdate(groupId) } returns group(setOf(requester))
         every { groupParticipantRepository.findCleanupCandidateIdsForGroup(groupId) } returns emptyList()
 
         service.removeParticipantFromGroup(groupId = groupId, userId = requesterId)

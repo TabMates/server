@@ -1,10 +1,10 @@
 package de.tabmates.server.groups.service
 
-import de.tabmates.server.common.domain.events.tabgroup.TabGroupEvent
 import de.tabmates.server.common.domain.exception.ForbiddenException
 import de.tabmates.server.common.infra.messagequeue.EventPublisher
 import de.tabmates.server.groups.domain.event.GroupDeletedEvent
 import de.tabmates.server.groups.domain.event.GroupParticipantLeftEvent
+import de.tabmates.server.groups.domain.event.GroupParticipantRemovedEvent
 import de.tabmates.server.groups.domain.exception.CannotRemoveGroupCreatorException
 import de.tabmates.server.groups.domain.exception.CannotRemoveSelfException
 import de.tabmates.server.groups.domain.exception.GroupNotFoundException
@@ -29,7 +29,6 @@ import org.junit.jupiter.api.assertThrows
 import org.springframework.context.ApplicationEventPublisher
 import java.time.Instant
 import java.util.Currency
-import java.util.Optional
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -104,13 +103,25 @@ class GroupRemoveParticipantTest {
     /** Creator, remover and target — the smallest group where every rule is exercisable. */
     private fun threeMemberGroup(target: GroupParticipantEntity = participant(targetId)): GroupEntity {
         val group = group(setOf(participant(creatorId), participant(removerId), target))
-        every { groupRepository.findById(groupId) } returns Optional.of(group)
+        every { groupRepository.findByIdForUpdate(groupId) } returns group
         return group
     }
 
     @Test
+    fun `the group is loaded under a write lock so concurrent departures serialize`() {
+        // Two members removing the same person, or a member removing someone who is leaving right
+        // then, would otherwise both pass their checks against the same membership and both act.
+        threeMemberGroup()
+
+        service.removeParticipant(groupId = groupId, removerId = removerId, targetUserId = targetId)
+
+        verify(exactly = 1) { groupRepository.findByIdForUpdate(groupId) }
+        verify(exactly = 0) { groupRepository.findById(any()) }
+    }
+
+    @Test
     fun `an unknown group is not found`() {
-        every { groupRepository.findById(groupId) } returns Optional.empty()
+        every { groupRepository.findByIdForUpdate(groupId) } returns null
 
         assertThrows<GroupNotFoundException> {
             service.removeParticipant(groupId = groupId, removerId = removerId, targetUserId = targetId)
@@ -238,27 +249,33 @@ class GroupRemoveParticipantTest {
     }
 
     @Test
-    fun `the two push events split the audiences so each reads the right sentence`() {
+    fun `the notification payload names the remaining members, not the removed one`() {
         val target = participant(targetId)
         threeMemberGroup(target)
 
-        val events = mutableListOf<TabGroupEvent>()
-        every { eventPublisher.publish(capture(events)) } returns true
+        val events = mutableListOf<Any>()
+        every { applicationEventPublisher.publishEvent(capture(events)) } returns Unit
 
         service.removeParticipant(groupId = groupId, removerId = removerId, targetUserId = targetId)
 
-        val toOthers = events.filterIsInstance<TabGroupEvent.ParticipantRemoved>().single()
-        assertEquals(setOf(creatorId, removerId), toOthers.recipientUserIds)
-        assertFalse(targetId in toOthers.recipientUserIds, "the removed user hears it from the other event")
-        assertEquals("Rome Trip", toOthers.groupName)
-        assertEquals(removerId, toOthers.actorId)
-        assertEquals(targetId, toOthers.removedUserId)
-        assertEquals(target.username, toOthers.removedUsername)
+        val removed = events.filterIsInstance<GroupParticipantRemovedEvent>().single()
+        assertEquals(setOf(creatorId, removerId), removed.remainingParticipantIds)
+        assertFalse(targetId in removed.remainingParticipantIds, "the removed user is told separately")
+        assertEquals("Rome Trip", removed.groupName)
+        assertEquals(removerId, removed.actorId)
+        assertEquals(targetId, removed.removedUserId)
+        assertEquals(target.username, removed.removedUsername)
+    }
 
-        val toTarget = events.filterIsInstance<TabGroupEvent.RemovedFromGroup>().single()
-        assertEquals(setOf(targetId), toTarget.recipientUserIds)
-        assertEquals(removerId, toTarget.actorId)
-        assertEquals(targetId, toTarget.removedUserId)
+    @Test
+    fun `nothing is handed to the broker while the removal can still roll back`() {
+        // The relay publishes these AFTER_COMMIT; sending them here would announce a removal that
+        // a later flush failure undoes.
+        threeMemberGroup()
+
+        service.removeParticipant(groupId = groupId, removerId = removerId, targetUserId = targetId)
+
+        verify(exactly = 0) { eventPublisher.publish(any()) }
     }
 
     @Test
@@ -289,7 +306,7 @@ class GroupRemoveParticipantTest {
         // The remover always survives their own call, even in the smallest possible group.
         val creator = participant(creatorId)
         val group = group(setOf(creator, participant(targetId)), creator = creator)
-        every { groupRepository.findById(groupId) } returns Optional.of(group)
+        every { groupRepository.findByIdForUpdate(groupId) } returns group
 
         service.removeParticipant(groupId = groupId, removerId = creatorId, targetUserId = targetId)
 

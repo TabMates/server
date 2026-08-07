@@ -678,7 +678,7 @@ class TabGroupWebSocketHandler(
     ) {
         val tabGroupSessions =
             connectionLock.read {
-                groupToSessions[groupId] ?: emptySet()
+                groupToSessions[groupId]?.toList().orEmpty()
             }
         tabGroupSessions.forEach { sessionId ->
             val userSession =
@@ -1096,9 +1096,12 @@ class TabGroupWebSocketHandler(
         userId: UserId,
         message: OutgoingWebSocketMessage,
     ) {
+        // Copy under the lock: the stored set is a plain MutableSet mutated by connect/disconnect,
+        // so iterating the live reference outside the lock can blow up mid-send. In onLeftGroup
+        // that exception would skip the routing prune and keep a removed user on the group.
         val userSessions =
             connectionLock.read {
-                userToSessions[userId] ?: emptySet()
+                userToSessions[userId]?.toList().orEmpty()
             }
         userSessions.forEach { sessionId ->
             val userSession =

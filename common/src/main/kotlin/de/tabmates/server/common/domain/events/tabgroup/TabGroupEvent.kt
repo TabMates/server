@@ -102,7 +102,15 @@ sealed class TabGroupEvent(
         val removedUsername: String,
         override val recipientUserIds: Set<UserId>,
         override val eventKey: String = TabGroupEventConstants.TABGROUP_PARTICIPANT_REMOVED,
-    ) : TabGroupEvent()
+    ) : TabGroupEvent() {
+        init {
+            // The removed user has their own event; hearing about themselves in the third person
+            // here would mean being told twice, once wrongly.
+            require(removedUserId !in recipientUserIds) {
+                "ParticipantRemoved addresses the remaining members, not $removedUserId"
+            }
+        }
+    }
 
     /**
      * The removed user's half of a removal — see [ParticipantRemoved]. [recipientUserIds] holds
@@ -116,5 +124,15 @@ sealed class TabGroupEvent(
         val removedUserId: UserId,
         override val recipientUserIds: Set<UserId>,
         override val eventKey: String = TabGroupEventConstants.TABGROUP_REMOVED_FROM_GROUP,
-    ) : TabGroupEvent()
+    ) : TabGroupEvent() {
+        init {
+            // This event's content addresses its reader as "you", which is only true of the one
+            // person it is about. Enforced rather than documented because the renderer cannot tell
+            // who it is writing to, so a wrong audience here is a wrong statement to someone else.
+            // Also applies on deserialization: a malformed broker message is rejected, not rendered.
+            require(recipientUserIds == setOf(removedUserId)) {
+                "RemovedFromGroup addresses $removedUserId alone, got $recipientUserIds"
+            }
+        }
+    }
 }

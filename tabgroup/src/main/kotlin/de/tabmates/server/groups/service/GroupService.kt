@@ -15,6 +15,7 @@ import de.tabmates.server.groups.domain.event.GroupDeletedEvent
 import de.tabmates.server.groups.domain.event.GroupMetadataChangedEvent
 import de.tabmates.server.groups.domain.event.GroupParticipantJoinedEvent
 import de.tabmates.server.groups.domain.event.GroupParticipantLeftEvent
+import de.tabmates.server.groups.domain.event.GroupParticipantRemovedEvent
 import de.tabmates.server.groups.domain.exception.CannotRemoveGroupCreatorException
 import de.tabmates.server.groups.domain.exception.CannotRemoveSelfException
 import de.tabmates.server.groups.domain.exception.GroupNotFoundException
@@ -253,8 +254,9 @@ class GroupService(
         groupId: GroupId,
         userId: UserId,
     ) {
+        // Locked: someone may be removing this same member concurrently — see findByIdForUpdate.
         val group =
-            groupRepository.findByIdOrNull(groupId)
+            groupRepository.findByIdForUpdate(groupId)
                 ?: throw GroupNotFoundException()
 
         val participantToRemove =
@@ -305,8 +307,11 @@ class GroupService(
         removerId: UserId,
         targetUserId: UserId,
     ) {
+        // Locked before any rule is evaluated, so the membership these checks are made against is
+        // the one that gets removed — see findByIdForUpdate. Without it two members removing the
+        // same person, or a member removing someone who is leaving at that moment, both pass.
         val group =
-            groupRepository.findByIdOrNull(groupId)
+            groupRepository.findByIdForUpdate(groupId)
                 ?: throw GroupNotFoundException()
 
         // Membership of the caller is checked before anything is said about the target, so a
@@ -360,31 +365,18 @@ class GroupService(
             ),
         )
 
-        // Two events for one removal because push content is rendered once per locale for a whole
-        // recipient set: the only way the removed user reads "Ann removed you" while everyone else
-        // reads "Ann removed Bo" is to give each audience its own event.
-        eventPublisher.publish(
-            event =
-                TabGroupEvent.ParticipantRemoved(
-                    groupId = groupId,
-                    groupName = group.title,
-                    actorId = removerId,
-                    actorUsername = remover.username,
-                    removedUserId = targetUserId,
-                    removedUsername = participantToRemove.username,
-                    recipientUserIds = remainingParticipantIds,
-                ),
-        )
-        eventPublisher.publish(
-            event =
-                TabGroupEvent.RemovedFromGroup(
-                    groupId = groupId,
-                    groupName = group.title,
-                    actorId = removerId,
-                    actorUsername = remover.username,
-                    removedUserId = targetUserId,
-                    recipientUserIds = setOf(targetUserId),
-                ),
+        // The broker notifications are relayed from this after the transaction commits
+        // (GroupRemovalEventRelay), so nobody is told about a removal that then rolled back.
+        applicationEventPublisher.publishEvent(
+            GroupParticipantRemovedEvent(
+                groupId = groupId,
+                groupName = group.title,
+                actorId = removerId,
+                actorUsername = remover.username,
+                removedUserId = targetUserId,
+                removedUsername = participantToRemove.username,
+                remainingParticipantIds = remainingParticipantIds,
+            ),
         )
     }
 
@@ -454,10 +446,14 @@ class GroupService(
     // RabbitMQ redelivery because findAllByUserId no longer returns groups already left.
     @Transactional
     fun removeUserFromAllGroups(userId: UserId) {
-        groupRepository.findAllByUserId(userId).forEach { group ->
-            val groupId = group.id ?: return@forEach
-            removeParticipantFromGroup(groupId, userId)
-        }
+        groupRepository
+            .findAllByUserId(userId)
+            .mapNotNull { it.id }
+            // One transaction takes a row lock per group (see findByIdForUpdate), so two accounts
+            // being deleted at once would deadlock if they walked their shared groups in opposite
+            // orders. Sorting gives every caller the same lock order, which cannot deadlock.
+            .sorted()
+            .forEach { groupId -> removeParticipantFromGroup(groupId, userId) }
     }
 
     @Transactional

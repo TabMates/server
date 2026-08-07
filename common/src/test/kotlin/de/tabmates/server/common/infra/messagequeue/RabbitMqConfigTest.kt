@@ -48,6 +48,7 @@ class RabbitMqConfigTest {
         val actorId: UUID = UUID.randomUUID()
         val groupId: UUID = UUID.randomUUID()
         val recipients = setOf(actorId, UUID.randomUUID())
+        val removedUserId: UUID = UUID.randomUUID()
         val events =
             listOf(
                 TabGroupEvent.EntryAdded(
@@ -102,8 +103,9 @@ class RabbitMqConfigTest {
                     groupName = "Rome Trip",
                     actorId = actorId,
                     actorUsername = "alice",
-                    removedUserId = UUID.randomUUID(),
+                    removedUserId = removedUserId,
                     removedUsername = "carol",
+                    // The removed user is deliberately absent — they get RemovedFromGroup instead.
                     recipientUserIds = recipients,
                 ),
                 TabGroupEvent.RemovedFromGroup(
@@ -111,8 +113,8 @@ class RabbitMqConfigTest {
                     groupName = "Rome Trip",
                     actorId = actorId,
                     actorUsername = "alice",
-                    removedUserId = UUID.randomUUID(),
-                    recipientUserIds = recipients,
+                    removedUserId = removedUserId,
+                    recipientUserIds = setOf(removedUserId),
                 ),
             )
 
@@ -121,6 +123,75 @@ class RabbitMqConfigTest {
             assertEquals(event::class, result::class, "type mismatch for $event")
             assertEquals(event, result)
         }
+    }
+
+    /**
+     * The removal events carry their audience as data, and their wording depends on it: one says
+     * "you", the other names a third party. Nothing downstream re-checks who is being addressed, so
+     * the audience is validated where it is set — including on the way in from the broker.
+     */
+    @Test
+    fun `a removal event addressed to the wrong audience is rejected, not rendered`() {
+        val groupId: UUID = UUID.randomUUID()
+        val actorId: UUID = UUID.randomUUID()
+        val removedUserId: UUID = UUID.randomUUID()
+        val bystander: UUID = UUID.randomUUID()
+
+        assertFailsWith<IllegalArgumentException> {
+            TabGroupEvent.RemovedFromGroup(
+                groupId = groupId,
+                groupName = "Rome Trip",
+                actorId = actorId,
+                actorUsername = "alice",
+                removedUserId = removedUserId,
+                // Would tell a bystander "alice removed you from Rome Trip".
+                recipientUserIds = setOf(removedUserId, bystander),
+            )
+        }
+
+        assertFailsWith<IllegalArgumentException> {
+            TabGroupEvent.ParticipantRemoved(
+                groupId = groupId,
+                groupName = "Rome Trip",
+                actorId = actorId,
+                actorUsername = "alice",
+                removedUserId = removedUserId,
+                removedUsername = "carol",
+                // Would notify the removed user twice, once about themselves in the third person.
+                recipientUserIds = setOf(bystander, removedUserId),
+            )
+        }
+    }
+
+    @Test
+    fun `a malformed removal event from the broker never reaches a listener`() {
+        val payload =
+            """
+            {
+              "eventId": "${UUID.randomUUID()}",
+              "exchange": "tabgroup.events",
+              "occurredAt": "2026-08-06T09:00:00Z",
+              "eventKey": "tabgroup.removed_from_group",
+              "groupId": "${UUID.randomUUID()}",
+              "groupName": "Rome Trip",
+              "actorId": "${UUID.randomUUID()}",
+              "actorUsername": "alice",
+              "removedUserId": "${UUID.randomUUID()}",
+              "recipientUserIds": ["${UUID.randomUUID()}"]
+            }
+            """.trimIndent()
+        val message =
+            Message(
+                payload.toByteArray(),
+                MessageProperties().apply {
+                    contentType = MessageProperties.CONTENT_TYPE_JSON
+                    setHeader("__TypeId__", TabGroupEvent.RemovedFromGroup::class.java.name)
+                },
+            )
+
+        // Deserialization fails, so the listener container rejects the message rather than handing
+        // a consumer an event whose copy would address the wrong person.
+        assertFailsWith<Exception> { converter.fromMessage(message) }
     }
 
     @Test

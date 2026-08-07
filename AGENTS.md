@@ -47,7 +47,9 @@ Modules communicate via RabbitMQ topic exchanges. Pattern:
 
 Queue names live in `common/infra/messagequeue/MessageQueues.kt`; exchange/binding config in `RabbitMqConfig.kt`.
 
-A removal publishes **two** events, `TabGroupEvent.ParticipantRemoved` (to the remaining members) and `TabGroupEvent.RemovedFromGroup` (to the removed user alone). That split is not redundancy: `PushContentRenderer` renders content once per locale for a whole recipient set, so a single event cannot address two audiences differently. Splitting the recipients is what lets one side read "Ann removed you" and the other "Ann removed Bo". Any future event needing per-audience wording has to do the same.
+A removal publishes **two** events, `TabGroupEvent.ParticipantRemoved` (to the remaining members) and `TabGroupEvent.RemovedFromGroup` (to the removed user alone). That split is not redundancy: `PushContentRenderer` renders content once per locale for a whole recipient set, so a single event cannot address two audiences differently. Splitting the recipients is what lets one side read "Ann removed you" and the other "Ann removed Bo". Any future event needing per-audience wording has to do the same. Both validate their audience in `init` — a wrong recipient set here is a false statement to a real person, so it is rejected at construction *and* on deserialization rather than trusted from the producer.
+
+Unlike the older `TabGroupEvent` call sites, these two are **not** published inline: `GroupService` raises a Spring `GroupParticipantRemovedEvent` and `GroupRemovalEventRelay` (`tabgroup/infra/messaging/`) sends them from `@TransactionalEventListener(AFTER_COMMIT)`, per the *Rules* below. The remaining inline publishes in `GroupService.addParticipantsToGroupInternal` and `TabEntryService` predate this and still violate that rule.
 
 ### Authentication
 JWT-based stateless auth. The authenticated user's ID is accessed via `requestedUserId` (a top-level `val` from `common/api/util/RequestUserId.kt` that reads `SecurityContextHolder`). Public endpoints are whitelisted in `app/.../SecurityConfig.kt`.
@@ -93,6 +95,8 @@ Two ways out of a group, and they must stay distinct:
 
 - `DELETE /api/group/{groupId}/leave` → `GroupService.removeParticipantFromGroup`. The user's own doing. Also the account-deletion cascade's entry point via `removeUserFromAllGroups`, so actor and target are always the same person. Writes `MEMBER_LEFT`/`LEFT`. Deletes the whole group when the last `REGISTERED`/`ANONYMOUS` member leaves (placeholders never keep a group alive).
 - `DELETE /api/group/{groupId}/participants/{userId}` → `GroupService.removeParticipant`. Any member may remove any other member or placeholder. Writes `MEMBER_REMOVED`/`REMOVED` with the remover as actor. Rejects removing yourself (`CANNOT_REMOVE_SELF`, 400 — use leave) and the group creator (`CANNOT_REMOVE_GROUP_CREATOR`, 403). The creator can still leave voluntarily; they are only protected from *other* people.
+
+Both load the group through `GroupRepository.findByIdForUpdate` (`PESSIMISTIC_WRITE`), and any new path that drops a membership must too. `GroupEntity` has no `@Version`, so without the row lock two removals of the same person — or a member removing someone who is leaving at that moment — both pass their checks against the same membership and both write, producing one departure recorded as `MEMBER_LEFT` *and* `MEMBER_REMOVED`, duplicate append-only activity rows, and notifications for a removal that happened once. `removeUserFromAllGroups` locks its groups in sorted id order so two concurrent account deletions cannot deadlock on a shared group.
 
 Do not merge the two into one method with a flag. The feed distinguishes "left" from "was removed" and the second endpoint's guards would then apply to the deletion cascade, which must be able to remove anyone.
 

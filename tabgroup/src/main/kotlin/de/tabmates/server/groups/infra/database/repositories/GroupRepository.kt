@@ -3,12 +3,35 @@ package de.tabmates.server.groups.infra.database.repositories
 import de.tabmates.server.common.domain.type.GroupId
 import de.tabmates.server.common.domain.type.UserId
 import de.tabmates.server.groups.infra.database.entities.GroupEntity
+import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 import java.time.Instant
 
 interface GroupRepository : JpaRepository<GroupEntity, GroupId> {
+    /**
+     * Loads a group with its row locked for the rest of the transaction — the entry point for every
+     * path that *drops* a membership.
+     *
+     * Removing someone is read-then-write: the participant is found in the in-memory set, checked
+     * against several rules, and only then removed. `GroupEntity` carries no `@Version`, so without
+     * this lock two such transactions can both pass their checks against the same membership and
+     * both act on it: one departure recorded as MEMBER_LEFT *and* MEMBER_REMOVED, duplicate
+     * append-only activity rows, and notifications for a removal that happened once. Holding the
+     * lock makes the second caller re-read after the first commits, where the participant is simply
+     * gone and the normal not-found answer applies.
+     *
+     * No `JOIN FETCH` here: Postgres refuses `FOR UPDATE` on the nullable side of an outer join.
+     * Callers are transactional, so `participants` initialises lazily under the same lock.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT g FROM GroupEntity g WHERE g.id = :groupId")
+    fun findByIdForUpdate(
+        @Param("groupId") groupId: GroupId,
+    ): GroupEntity?
+
     @Query(
         """
         SELECT g
