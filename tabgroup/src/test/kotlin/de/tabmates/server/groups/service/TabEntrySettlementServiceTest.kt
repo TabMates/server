@@ -11,6 +11,7 @@ import de.tabmates.server.groups.infra.database.entities.UserTypeDatabase
 import de.tabmates.server.groups.infra.database.entities.types.EntryTypeDatabase
 import de.tabmates.server.groups.infra.database.repositories.GroupParticipantRepository
 import de.tabmates.server.groups.infra.database.repositories.GroupRepository
+import de.tabmates.server.groups.infra.database.repositories.RecurringSeriesRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntryHistoryRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntryRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntrySplitRepository
@@ -42,6 +43,8 @@ class TabEntrySettlementServiceTest {
     private val tabEntrySplitRepository = mockk<TabEntrySplitRepository>(relaxed = true)
     private val groupActivityService = mockk<GroupActivityService>(relaxed = true)
 
+    private val recurringSeriesRepository = mockk<RecurringSeriesRepository>(relaxed = true)
+
     private val service =
         TabEntryService(
             groupRepository = groupRepository,
@@ -52,6 +55,7 @@ class TabEntrySettlementServiceTest {
             eventPublisher = eventPublisher,
             tabEntrySplitRepository = tabEntrySplitRepository,
             groupActivityService = groupActivityService,
+            recurringSeriesRepository = recurringSeriesRepository,
         )
 
     private val groupId = UUID.randomUUID()

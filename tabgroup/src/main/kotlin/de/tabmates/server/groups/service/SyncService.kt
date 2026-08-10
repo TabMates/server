@@ -1,12 +1,18 @@
 package de.tabmates.server.groups.service
 
+import de.tabmates.server.common.domain.type.GroupId
 import de.tabmates.server.common.domain.type.UserId
+import de.tabmates.server.groups.api.dto.RecurringSeriesDto
 import de.tabmates.server.groups.api.dto.SyncResponseDto
 import de.tabmates.server.groups.api.mappers.toGroupDto
+import de.tabmates.server.groups.api.mappers.toRecurringSeriesDto
 import de.tabmates.server.groups.api.mappers.toTabEntryDto
 import de.tabmates.server.groups.infra.database.mappers.toGroup
+import de.tabmates.server.groups.infra.database.mappers.toRecurringSeries
 import de.tabmates.server.groups.infra.database.mappers.toTabEntry
 import de.tabmates.server.groups.infra.database.repositories.GroupRepository
+import de.tabmates.server.groups.infra.database.repositories.RecurringRuleRepository
+import de.tabmates.server.groups.infra.database.repositories.RecurringSeriesRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntryRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -21,6 +27,8 @@ import java.time.Instant
 class SyncService(
     private val groupRepository: GroupRepository,
     private val tabEntryRepository: TabEntryRepository,
+    private val recurringSeriesRepository: RecurringSeriesRepository,
+    private val recurringRuleRepository: RecurringRuleRepository,
 ) {
     // readOnly transaction so lazy associations (participants, splits, split participants) can be
     // initialised during DTO mapping without relying on Open-Session-In-View.
@@ -66,11 +74,46 @@ class SyncService(
                 tabEntryRepository.findByUserGroupsModifiedAfter(userId, since)
             }
 
+        val activeGroupIds = groupRepository.findAllGroupIdsByUserId(userId)
+
         return SyncResponseDto(
             serverTime = serverTime,
             groups = groups,
-            activeGroupIds = groupRepository.findAllGroupIdsByUserId(userId),
+            activeGroupIds = activeGroupIds,
             tabEntries = tabEntryEntities.map { it.toTabEntry().toTabEntryDto() },
+            recurringSeries = recurringSeries(activeGroupIds.toSet(), since),
         )
+    }
+
+    /**
+     * Schedules for every group the user is currently in. Scoped by current membership rather than
+     * by the changed-groups set above, because a schedule can change without its group changing.
+     *
+     * Each series is paired with its newest rule revision; superseded revisions are frozen history
+     * that no client renders, so they are not shipped.
+     */
+    private fun recurringSeries(
+        groupIds: Set<GroupId>,
+        since: Instant?,
+    ): List<RecurringSeriesDto> {
+        if (groupIds.isEmpty()) return emptyList()
+
+        val seriesEntities =
+            if (since == null) {
+                recurringSeriesRepository.findAllByGroupIdIn(groupIds)
+            } else {
+                recurringSeriesRepository.findAllByGroupIdInUpdatedAfter(groupIds, since)
+            }
+        if (seriesEntities.isEmpty()) return emptyList()
+
+        val latestRuleBySeries =
+            recurringRuleRepository
+                .findAllBySeriesIdIn(seriesEntities.mapNotNull { it.id }.toSet())
+                .groupBy { it.seriesId }
+                .mapValues { (_, rules) -> rules.maxBy { it.sequenceNo } }
+
+        return seriesEntities.mapNotNull { series ->
+            latestRuleBySeries[series.id]?.let { series.toRecurringSeries(it).toRecurringSeriesDto() }
+        }
     }
 }

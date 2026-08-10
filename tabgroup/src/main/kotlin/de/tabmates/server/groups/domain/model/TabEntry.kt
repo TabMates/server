@@ -1,6 +1,7 @@
 package de.tabmates.server.groups.domain.model
 
 import de.tabmates.server.common.domain.type.GroupId
+import de.tabmates.server.common.domain.type.RecurringSeriesId
 import de.tabmates.server.common.domain.type.TabEntryId
 import de.tabmates.server.common.domain.type.TabEntrySplitId
 import de.tabmates.server.common.domain.type.UserId
@@ -43,7 +44,21 @@ sealed class TabEntry {
     abstract val deletedAt: Instant?
     abstract val deletedBy: GroupParticipant?
 
+    /**
+     * The recurring series that produced this entry, and which of its slots it filled. Both null for
+     * a hand-created entry, both set for a materialized one.
+     *
+     * [recurringOccurrenceDate] is the slot, not [entryDate]: a materialized occurrence is an
+     * ordinary entry whose date a member may edit, and that edit must not detach it from its series
+     * or let the slot be filled a second time. Clients use the pair to replace the placeholder they
+     * were rendering for that slot.
+     */
+    abstract val recurringSeriesId: RecurringSeriesId?
+    abstract val recurringOccurrenceDate: LocalDate?
+
     val isDeleted: Boolean get() = deletedAt != null
+
+    val isRecurring: Boolean get() = recurringSeriesId != null
 
     /**
      * A regular expense: money flows out of the group.
@@ -67,6 +82,8 @@ sealed class TabEntry {
         override val version: Int,
         override val deletedAt: Instant?,
         override val deletedBy: GroupParticipant?,
+        override val recurringSeriesId: RecurringSeriesId? = null,
+        override val recurringOccurrenceDate: LocalDate? = null,
     ) : TabEntry() {
         override val entryType: EntryType = EntryType.EXPENSE
     }
@@ -93,6 +110,8 @@ sealed class TabEntry {
         override val version: Int,
         override val deletedAt: Instant?,
         override val deletedBy: GroupParticipant?,
+        override val recurringSeriesId: RecurringSeriesId? = null,
+        override val recurringOccurrenceDate: LocalDate? = null,
     ) : TabEntry() {
         override val entryType: EntryType = EntryType.INCOME
     }
@@ -120,6 +139,8 @@ sealed class TabEntry {
         override val version: Int,
         override val deletedAt: Instant?,
         override val deletedBy: GroupParticipant?,
+        override val recurringSeriesId: RecurringSeriesId? = null,
+        override val recurringOccurrenceDate: LocalDate? = null,
     ) : TabEntry() {
         override val entryType: EntryType = EntryType.SETTLEMENT
     }

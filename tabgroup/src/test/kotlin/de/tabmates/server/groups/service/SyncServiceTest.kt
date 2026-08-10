@@ -7,6 +7,8 @@ import de.tabmates.server.groups.infra.database.entities.TabEntryEntity
 import de.tabmates.server.groups.infra.database.entities.UserTypeDatabase
 import de.tabmates.server.groups.infra.database.entities.types.EntryTypeDatabase
 import de.tabmates.server.groups.infra.database.repositories.GroupRepository
+import de.tabmates.server.groups.infra.database.repositories.RecurringRuleRepository
+import de.tabmates.server.groups.infra.database.repositories.RecurringSeriesRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntryRepository
 import io.mockk.every
 import io.mockk.mockk
@@ -28,10 +30,15 @@ class SyncServiceTest {
     private val groupRepository = mockk<GroupRepository>(relaxed = true)
     private val tabEntryRepository = mockk<TabEntryRepository>(relaxed = true)
 
+    private val recurringSeriesRepository = mockk<RecurringSeriesRepository>(relaxed = true)
+    private val recurringRuleRepository = mockk<RecurringRuleRepository>(relaxed = true)
+
     private val service =
         SyncService(
             groupRepository = groupRepository,
             tabEntryRepository = tabEntryRepository,
+            recurringSeriesRepository = recurringSeriesRepository,
+            recurringRuleRepository = recurringRuleRepository,
         )
 
     private val userId = UUID.randomUUID()

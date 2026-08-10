@@ -1,6 +1,7 @@
 package de.tabmates.server.groups.infra.database.entities
 
 import de.tabmates.server.common.domain.type.GroupId
+import de.tabmates.server.common.domain.type.RecurringSeriesId
 import de.tabmates.server.common.domain.type.TabEntryId
 import de.tabmates.server.common.domain.type.UserId
 import de.tabmates.server.groups.infra.database.converters.CurrencyConverter
@@ -194,6 +195,31 @@ class TabEntryEntity(
         updatable = false,
     )
     var deletedBy: GroupParticipantEntity? = null,
+    /**
+     * The recurring series that produced this entry, or null for a hand-created one. Set once when
+     * the entry is materialized and never changed — see [recurringOccurrenceDate].
+     */
+    @Column(name = "recurring_series_id", nullable = true, updatable = false)
+    var recurringSeriesId: RecurringSeriesId? = null,
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(
+        name = "recurring_series_id",
+        nullable = true,
+        insertable = false,
+        updatable = false,
+    )
+    @OnDelete(action = OnDeleteAction.CASCADE)
+    var recurringSeries: RecurringSeriesEntity? = null,
+    /**
+     * Which slot of [recurringSeriesId] this entry filled.
+     *
+     * Deliberately separate from [entryDate], and deliberately immutable: a materialized occurrence
+     * is an ordinary entry whose date the user may edit freely, and that edit must not reopen the
+     * slot for regeneration. Together with [recurringSeriesId] this is what the unique index makes
+     * unique, so the sweeper and a client promoting an offline placeholder can never both create it.
+     */
+    @Column(name = "recurring_occurrence_date", nullable = true, updatable = false)
+    var recurringOccurrenceDate: LocalDate? = null,
 ) {
     val isDeleted: Boolean
         get() = deletedAt != null

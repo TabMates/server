@@ -21,6 +21,7 @@ import de.tabmates.server.groups.domain.event.GroupMetadataChangedEvent
 import de.tabmates.server.groups.domain.event.GroupParticipantJoinedEvent
 import de.tabmates.server.groups.domain.event.GroupParticipantLeftEvent
 import de.tabmates.server.groups.domain.event.TabEntryDeletedEvent
+import de.tabmates.server.groups.domain.event.TabEntryMaterializedEvent
 import de.tabmates.server.groups.domain.exception.GroupNotFoundException
 import de.tabmates.server.groups.domain.exception.GroupParticipantNotFoundException
 import de.tabmates.server.groups.domain.exception.InvalidTabEntryException
@@ -424,6 +425,26 @@ class TabGroupWebSocketHandler(
         )
     }
 
+    /**
+     * A recurring series produced an entry. Broadcast like any other new entry, but with no
+     * `requestId`: nobody asked for it, so there is no request to answer.
+     *
+     * This is the only announcement a generated entry makes. It deliberately does not reach the
+     * broker, so open group screens update live while nobody's phone buzzes at four in the morning
+     * about rent they already knew was coming.
+     */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    fun onTabEntryMaterialized(event: TabEntryMaterializedEvent) {
+        broadcastToGroup(
+            groupId = event.groupId,
+            message =
+                OutgoingWebSocketMessage(
+                    type = OutgoingWebSocketMessageType.NEW_TAB_ENTRY,
+                    payload = objectMapper.writeValueAsString(event.tabEntry.toTabEntryDto()),
+                ),
+        )
+    }
+
     // AFTER_COMMIT is not merely conventional here: the activity log is append-only and the client
     // treats every event it receives as final, so a row from a transaction that later rolls back
     // would be an entry it can never be told to remove.
@@ -722,6 +743,8 @@ class TabGroupWebSocketHandler(
                             entryDate = dto.entryDate,
                             splits = dto.splits.map { it.toTabEntry() },
                             tabEntryId = dto.id,
+                            recurringSeriesId = dto.recurringSeriesId,
+                            recurringOccurrenceDate = dto.recurringOccurrenceDate,
                         )
                     }
 
@@ -738,6 +761,8 @@ class TabGroupWebSocketHandler(
                             entryDate = dto.entryDate,
                             splits = dto.splits.map { it.toTabEntry() },
                             tabEntryId = dto.id,
+                            recurringSeriesId = dto.recurringSeriesId,
+                            recurringOccurrenceDate = dto.recurringOccurrenceDate,
                         )
                     }
 
@@ -754,6 +779,8 @@ class TabGroupWebSocketHandler(
                             exchangeRate = dto.exchangeRate,
                             entryDate = dto.entryDate,
                             tabEntryId = dto.id,
+                            recurringSeriesId = dto.recurringSeriesId,
+                            recurringOccurrenceDate = dto.recurringOccurrenceDate,
                         )
                     }
                 }
