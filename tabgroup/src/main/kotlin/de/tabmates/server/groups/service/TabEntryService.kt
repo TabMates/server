@@ -159,10 +159,12 @@ class TabEntryService(
         recurringSeriesId: RecurringSeriesId? = null,
         recurringOccurrenceDate: LocalDate? = null,
     ): TabEntry {
-        // Idempotent replay: see addSplitEntry. A re-sent settlement with the same client id is a
-        // no-op that returns the already-persisted entry.
+        // Idempotent replay: see addSplitEntry, including why the lookup is scoped to the group.
         if (tabEntryId != null) {
-            tabEntryRepository.findByIdOrNull(tabEntryId)?.let { return it.toTabEntry() }
+            tabEntryRepository
+                .findByIdOrNull(tabEntryId)
+                ?.takeIf { it.groupId == groupId }
+                ?.let { return it.toTabEntry() }
         }
         resolveRecurringSlot(groupId, recurringSeriesId, recurringOccurrenceDate)
             ?.let { return it.toTabEntry() }
@@ -673,8 +675,16 @@ class TabEntryService(
 
         // Idempotent replay: an offline client re-sending a create with the same client-generated
         // id (after reconnect) must not error or double-insert. Return the existing entry as-is.
+        //
+        // Scoped to the group being written to, because the id is client-supplied and this runs
+        // before any authorization: an unscoped lookup hands back the title, amount and
+        // participants of any entry on the server to whoever names its id. A mismatch falls through
+        // rather than reporting one, so nothing here confirms an id exists elsewhere.
         if (tabEntryId != null) {
-            tabEntryRepository.findByIdOrNull(tabEntryId)?.let { return it.toTabEntry() }
+            tabEntryRepository
+                .findByIdOrNull(tabEntryId)
+                ?.takeIf { it.groupId == groupId }
+                ?.let { return it.toTabEntry() }
         }
         resolveRecurringSlot(groupId, recurringSeriesId, recurringOccurrenceDate)
             ?.let { return it.toTabEntry() }
