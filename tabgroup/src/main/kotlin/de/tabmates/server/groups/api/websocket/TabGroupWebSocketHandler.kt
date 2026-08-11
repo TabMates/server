@@ -13,6 +13,7 @@ import de.tabmates.server.groups.api.dto.ws.NewTabEntryDto
 import de.tabmates.server.groups.api.dto.ws.OutgoingWebSocketMessage
 import de.tabmates.server.groups.api.dto.ws.OutgoingWebSocketMessageType
 import de.tabmates.server.groups.api.dto.ws.RemovedFromGroupDto
+import de.tabmates.server.groups.api.mappers.toRecurringSeriesDto
 import de.tabmates.server.groups.api.mappers.toTabEntry
 import de.tabmates.server.groups.api.mappers.toTabEntryDto
 import de.tabmates.server.groups.domain.event.ActivityRecordedEvent
@@ -20,6 +21,7 @@ import de.tabmates.server.groups.domain.event.GroupCreatedEvent
 import de.tabmates.server.groups.domain.event.GroupMetadataChangedEvent
 import de.tabmates.server.groups.domain.event.GroupParticipantJoinedEvent
 import de.tabmates.server.groups.domain.event.GroupParticipantLeftEvent
+import de.tabmates.server.groups.domain.event.RecurringSeriesChangedEvent
 import de.tabmates.server.groups.domain.event.TabEntryDeletedEvent
 import de.tabmates.server.groups.domain.event.TabEntryMaterializedEvent
 import de.tabmates.server.groups.domain.exception.GroupNotFoundException
@@ -441,6 +443,25 @@ class TabGroupWebSocketHandler(
                 OutgoingWebSocketMessage(
                     type = OutgoingWebSocketMessageType.NEW_TAB_ENTRY,
                     payload = objectMapper.writeValueAsString(event.tabEntry.toTabEntryDto()),
+                ),
+        )
+    }
+
+    /**
+     * A schedule changed. Broadcast to the whole group with no `requestId` — schedules are managed
+     * over REST, so unlike an entry write there is no socket request to answer.
+     *
+     * Silent in the same way a generated entry is: this never reaches the broker, so an open group
+     * screen re-projects while nobody is notified that someone moved next month's rent.
+     */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    fun onRecurringSeriesChanged(event: RecurringSeriesChangedEvent) {
+        broadcastToGroup(
+            groupId = event.groupId,
+            message =
+                OutgoingWebSocketMessage(
+                    type = OutgoingWebSocketMessageType.RECURRING_SERIES_CHANGED,
+                    payload = objectMapper.writeValueAsString(event.series.toRecurringSeriesDto()),
                 ),
         )
     }

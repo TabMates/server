@@ -13,6 +13,7 @@ import de.tabmates.server.groups.domain.exception.PlaceholderNotFoundException
 import de.tabmates.server.groups.domain.exception.RecurringEntriesDisabledException
 import de.tabmates.server.groups.domain.exception.RecurringSeriesNotFoundException
 import de.tabmates.server.groups.domain.exception.TabEntryNotFoundException
+import de.tabmates.server.groups.domain.exception.TooManyActiveSeriesException
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.ResponseStatus
@@ -81,6 +82,24 @@ class TabGroupExceptionHandler {
         mapOf(
             "code" to "INVALID_RECURRING_RULE",
             "message" to e.message,
+        )
+
+    /**
+     * Distinct from [onInvalidRecurringRule] for the same reason [onRecurringEntriesDisabled] is:
+     * the body is fine. The caller is at their limit, and the identical request succeeds once they
+     * end a schedule — a conflict with account state, not a malformed template.
+     *
+     * That distinction is the whole point. A client cannot show "fix this field" and "you have 10 of
+     * 10 schedules, end one" from a single code, and the two point at different screens. `limit` is
+     * included so the message can name the number.
+     */
+    @ExceptionHandler(TooManyActiveSeriesException::class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    fun onTooManyActiveSeries(e: TooManyActiveSeriesException) =
+        mapOf(
+            "code" to "TOO_MANY_ACTIVE_SERIES",
+            "message" to e.message,
+            "limit" to e.limit,
         )
 
     /**

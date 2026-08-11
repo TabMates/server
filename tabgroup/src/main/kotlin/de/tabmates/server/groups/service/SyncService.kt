@@ -11,6 +11,7 @@ import de.tabmates.server.groups.infra.database.mappers.toGroup
 import de.tabmates.server.groups.infra.database.mappers.toRecurringSeries
 import de.tabmates.server.groups.infra.database.mappers.toTabEntry
 import de.tabmates.server.groups.infra.database.repositories.GroupRepository
+import de.tabmates.server.groups.infra.database.repositories.RecurringExceptionRepository
 import de.tabmates.server.groups.infra.database.repositories.RecurringRuleRepository
 import de.tabmates.server.groups.infra.database.repositories.RecurringSeriesRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntryRepository
@@ -29,6 +30,7 @@ class SyncService(
     private val tabEntryRepository: TabEntryRepository,
     private val recurringSeriesRepository: RecurringSeriesRepository,
     private val recurringRuleRepository: RecurringRuleRepository,
+    private val recurringExceptionRepository: RecurringExceptionRepository,
 ) {
     // readOnly transaction so lazy associations (participants, splits, split participants) can be
     // initialised during DTO mapping without relying on Open-Session-In-View.
@@ -91,6 +93,10 @@ class SyncService(
      *
      * Each series is paired with its newest rule revision; superseded revisions are frozen history
      * that no client renders, so they are not shipped.
+     *
+     * Rules and exceptions are both fetched for the whole page in one query each. Per-series lookups
+     * would put two round trips behind every schedule in the response, on the one endpoint a client
+     * calls with an empty cache.
      */
     private fun recurringSeries(
         groupIds: Set<GroupId>,
@@ -106,14 +112,28 @@ class SyncService(
             }
         if (seriesEntities.isEmpty()) return emptyList()
 
+        val seriesIds = seriesEntities.mapNotNull { it.id }.toSet()
+
         val latestRuleBySeries =
             recurringRuleRepository
-                .findAllBySeriesIdIn(seriesEntities.mapNotNull { it.id }.toSet())
+                .findAllBySeriesIdIn(seriesIds)
                 .groupBy { it.seriesId }
                 .mapValues { (_, rules) -> rules.maxBy { it.sequenceNo } }
 
+        val skipsBySeries =
+            recurringExceptionRepository
+                .findAllBySeriesIdIn(seriesIds)
+                .groupBy { it.seriesId }
+                .mapValues { (_, exceptions) -> exceptions.map { it.occurrenceDate }.sorted() }
+
         return seriesEntities.mapNotNull { series ->
-            latestRuleBySeries[series.id]?.let { series.toRecurringSeries(it).toRecurringSeriesDto() }
+            latestRuleBySeries[series.id]?.let { rule ->
+                series
+                    .toRecurringSeries(
+                        currentRule = rule,
+                        skippedOccurrenceDates = skipsBySeries[series.id].orEmpty(),
+                    ).toRecurringSeriesDto()
+            }
         }
     }
 }

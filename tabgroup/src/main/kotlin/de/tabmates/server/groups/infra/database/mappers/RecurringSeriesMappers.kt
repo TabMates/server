@@ -8,13 +8,21 @@ import de.tabmates.server.groups.infra.database.entities.RecurringRuleEntity
 import de.tabmates.server.groups.infra.database.entities.RecurringSeriesEntity
 import de.tabmates.server.groups.infra.database.entities.RecurringTemplateSplitEntity
 import de.tabmates.server.groups.infra.database.entities.types.RecurrenceFrequencyDatabase
+import java.time.LocalDate
 
 /**
  * The current rule is passed in rather than navigated to, because a series deliberately owns no
  * `@OneToMany` back to its revisions: materialization and every read path want exactly one of them,
  * and a collection here would load the whole frozen chain on every fetch.
+ *
+ * [skippedOccurrenceDates] is passed in for the same reason, and has no default on purpose: every
+ * path that hands a series to a client has to answer for its skips, and a missing argument should
+ * be a compile error rather than a payload that quietly claims nothing was ever skipped.
  */
-fun RecurringSeriesEntity.toRecurringSeries(currentRule: RecurringRuleEntity): RecurringSeries {
+fun RecurringSeriesEntity.toRecurringSeries(
+    currentRule: RecurringRuleEntity,
+    skippedOccurrenceDates: List<LocalDate>,
+): RecurringSeries {
     return RecurringSeries(
         id = id!!,
         groupId = groupId,
@@ -25,6 +33,7 @@ fun RecurringSeriesEntity.toRecurringSeries(currentRule: RecurringRuleEntity): R
         createdBy = createdBy.toGroupParticipant(),
         updatedAt = updatedAt,
         currentRule = currentRule.toRecurringRule(),
+        skippedOccurrenceDates = skippedOccurrenceDates,
     )
 }
 

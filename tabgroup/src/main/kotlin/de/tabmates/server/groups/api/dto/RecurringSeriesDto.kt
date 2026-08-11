@@ -28,6 +28,18 @@ data class RecurringSeriesDto(
     val createdBy: GroupParticipantDto,
     val updatedAt: Instant,
     val rule: RecurringRuleDto,
+    /**
+     * Occurrences a member skipped, ascending.
+     *
+     * Every client renders a due-but-unwritten occurrence as a placeholder, so without this a skip
+     * made on one device becomes a placeholder that never resolves on all the others — no entry is
+     * ever written for it, and it sits in the list and in everyone's balance indefinitely.
+     *
+     * Deliberately the complete set, not just future dates: a skipped slot is still consumed, so a
+     * client that cannot see the past ones projects a [RecurringEndDto.Count] series past its real
+     * end. A pruned old skip and a slot that was never skipped are indistinguishable here.
+     */
+    val skippedOccurrenceDates: List<LocalDate>,
 )
 
 data class RecurringRuleDto(

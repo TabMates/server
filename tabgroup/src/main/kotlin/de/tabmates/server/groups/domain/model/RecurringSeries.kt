@@ -40,6 +40,14 @@ data class RecurringSeries(
     val createdBy: GroupParticipant,
     val updatedAt: Instant,
     val currentRule: RecurringRule,
+    /**
+     * Dates a member skipped, ascending. Survives an edit, because a skip points at the series
+     * rather than at the revision that happened to be current when it was made.
+     *
+     * The complete set, past dates included: a skipped slot is still consumed, so a reader that
+     * cannot see the old ones miscounts a [RecurringRule.occurrenceCount] series.
+     */
+    val skippedOccurrenceDates: List<LocalDate>,
 )
 
 /**

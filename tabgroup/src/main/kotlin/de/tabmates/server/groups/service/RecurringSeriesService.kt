@@ -3,11 +3,13 @@ package de.tabmates.server.groups.service
 import de.tabmates.server.common.domain.type.GroupId
 import de.tabmates.server.common.domain.type.RecurringSeriesId
 import de.tabmates.server.common.domain.type.UserId
+import de.tabmates.server.groups.domain.event.RecurringSeriesChangedEvent
 import de.tabmates.server.groups.domain.exception.GroupNotFoundException
 import de.tabmates.server.groups.domain.exception.InvalidRecurringRuleException
 import de.tabmates.server.groups.domain.exception.InvalidTabEntryException
 import de.tabmates.server.groups.domain.exception.RecurringEntriesDisabledException
 import de.tabmates.server.groups.domain.exception.RecurringSeriesNotFoundException
+import de.tabmates.server.groups.domain.exception.TooManyActiveSeriesException
 import de.tabmates.server.groups.domain.model.EntryType
 import de.tabmates.server.groups.domain.model.RecurringSeries
 import de.tabmates.server.groups.domain.model.RecurringTemplate
@@ -29,6 +31,7 @@ import de.tabmates.server.groups.infra.database.repositories.RecurringRuleReposi
 import de.tabmates.server.groups.infra.database.repositories.RecurringSeriesRepository
 import de.tabmates.server.groups.infra.database.repositories.RecurringTemplateSplitRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntryRepository
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -55,6 +58,7 @@ class RecurringSeriesService(
     private val tabEntryRepository: TabEntryRepository,
     private val tabEntryService: TabEntryService,
     private val config: RecurringEntriesConfig,
+    private val applicationEventPublisher: ApplicationEventPublisher,
 ) {
     @Transactional
     fun createSeries(
@@ -77,7 +81,12 @@ class RecurringSeriesService(
                 requireMemberOfGroup(groupId, creatorId)
                 if (existing.groupId != groupId) throw RecurringSeriesNotFoundException()
 
-                return existing.toRecurringSeries(requireLatestRule(existing.id!!))
+                // Announced again on purpose: the broadcast the original create sent is exactly what
+                // a client retrying after a dropped response may have missed. The frame is the
+                // canonical series, applied by id, so a member who already has it is unaffected.
+                return existing
+                    .toRecurringSeries(requireLatestRule(existing.id!!), skippedDatesOf(existing.id!!))
+                    .also(::publishSeriesChanged)
             }
         }
 
@@ -87,10 +96,7 @@ class RecurringSeriesService(
 
         val activeSeries = recurringSeriesRepository.countByCreatedByUserIdAndIsActiveTrue(creatorId)
         if (activeSeries >= config.maxActiveSeriesPerUser) {
-            throw InvalidRecurringRuleException(
-                "at most ${config.maxActiveSeriesPerUser} active recurring series are allowed per " +
-                    "member; end one before creating another",
-            )
+            throw TooManyActiveSeriesException(config.maxActiveSeriesPerUser)
         }
 
         val creator =
@@ -124,7 +130,11 @@ class RecurringSeriesService(
         )
         insertRule(newSeriesId, sequenceNo = 0, template = template, createdByUserId = creatorId)
 
-        return series.toRecurringSeries(requireLatestRule(newSeriesId))
+        // A series that did not exist a moment ago has nothing skipped; the replay path above is the
+        // one that has to go and look.
+        return series
+            .toRecurringSeries(requireLatestRule(newSeriesId), skippedOccurrenceDates = emptyList())
+            .also(::publishSeriesChanged)
     }
 
     /**
@@ -189,7 +199,9 @@ class RecurringSeriesService(
         series.isActive = true
         series.updatedAt = Instant.now()
 
-        return series.toRecurringSeries(requireLatestRule(seriesId))
+        return series
+            .toRecurringSeries(requireLatestRule(seriesId), skippedDatesOf(seriesId))
+            .also(::publishSeriesChanged)
     }
 
     /** Skips one future occurrence. The slot is still consumed, so the series does not run longer. */
@@ -224,6 +236,12 @@ class RecurringSeriesService(
             ),
         )
         series.updatedAt = Instant.now()
+
+        // Read back rather than appended to a list in memory: the query flushes the insert above, so
+        // the frame carries the same set the next sync would return.
+        publishSeriesChanged(
+            series.toRecurringSeries(requireLatestRule(seriesId), skippedDatesOf(seriesId)),
+        )
     }
 
     @Transactional
@@ -239,6 +257,9 @@ class RecurringSeriesService(
 
         if (recurringExceptionRepository.deleteBySeriesIdAndOccurrenceDate(seriesId, occurrenceDate) > 0) {
             series.updatedAt = Instant.now()
+            publishSeriesChanged(
+                series.toRecurringSeries(requireLatestRule(seriesId), skippedDatesOf(seriesId)),
+            )
         }
     }
 
@@ -257,6 +278,10 @@ class RecurringSeriesService(
 
         series.isActive = false
         series.updatedAt = Instant.now()
+
+        publishSeriesChanged(
+            series.toRecurringSeries(requireLatestRule(seriesId), skippedDatesOf(seriesId)),
+        )
     }
 
     @Transactional(readOnly = true)
@@ -266,13 +291,57 @@ class RecurringSeriesService(
     ): List<RecurringSeries> {
         requireMemberOfGroup(groupId, requestingUserId)
 
-        return recurringSeriesRepository
-            .findAllByGroupId(groupId)
-            .mapNotNull { series ->
-                recurringRuleRepository
-                    .findLatestBySeriesId(series.id!!)
-                    ?.let { series.toRecurringSeries(it) }
+        val seriesEntities = recurringSeriesRepository.findAllByGroupId(groupId)
+        val seriesIds = seriesEntities.mapNotNull { it.id }.toSet()
+
+        // One query each for the whole group's rules and skips rather than one per series,
+        // mirroring SyncService. The newest revision is the only one a client renders, and it is
+        // picked by sequence_no rather than by date because a "this and future" edit can start on
+        // the same day the revision it replaces does.
+        val latestRuleBySeries =
+            recurringRuleRepository
+                .findAllBySeriesIdIn(seriesIds)
+                .groupBy { it.seriesId }
+                .mapValues { (_, rules) -> rules.maxBy { it.sequenceNo } }
+
+        val skipsBySeries =
+            recurringExceptionRepository
+                .findAllBySeriesIdIn(seriesIds)
+                .groupBy { it.seriesId }
+                .mapValues { (_, exceptions) -> exceptions.map { it.occurrenceDate }.sorted() }
+
+        return seriesEntities.mapNotNull { series ->
+            latestRuleBySeries[series.id]?.let {
+                series.toRecurringSeries(it, skipsBySeries[series.id].orEmpty())
             }
+        }
+    }
+
+    /**
+     * Every date this series has had skipped, ascending — the set the wire carries.
+     *
+     * Past dates are deliberately not filtered out: a skipped slot is still consumed, so dropping
+     * them would leave a client unable to tell an old skip from a slot that never had one, and its
+     * arithmetic for a `COUNT` series would run the schedule past its real end.
+     */
+    private fun skippedDatesOf(seriesId: RecurringSeriesId): List<LocalDate> =
+        recurringExceptionRepository
+            .findAllBySeriesId(seriesId)
+            .map { it.occurrenceDate }
+            .sorted()
+
+    /**
+     * Tells open group screens that a schedule changed.
+     *
+     * In-process only, and deliberately not an `EventPublisher.publish`: the same reasoning that
+     * keeps generated entries off the broker applies here. Editing a schedule should update a screen
+     * someone is looking at, not push a notification to everyone in the group.
+     *
+     * Takes the fully built series so the listener, which runs after this transaction commits, never
+     * touches a lazy association or the database.
+     */
+    private fun publishSeriesChanged(series: RecurringSeries) {
+        applicationEventPublisher.publishEvent(RecurringSeriesChangedEvent(series.groupId, series))
     }
 
     private fun insertRule(

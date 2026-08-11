@@ -23,6 +23,7 @@ fun RecurringSeries.toRecurringSeriesDto(): RecurringSeriesDto =
         createdBy = createdBy.toGroupParticipantDto(),
         updatedAt = updatedAt,
         rule = currentRule.toRecurringRuleDto(),
+        skippedOccurrenceDates = skippedOccurrenceDates,
     )
 
 fun RecurringRule.toRecurringRuleDto(): RecurringRuleDto =

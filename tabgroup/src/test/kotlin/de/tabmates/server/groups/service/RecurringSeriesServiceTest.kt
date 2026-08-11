@@ -1,18 +1,22 @@
 package de.tabmates.server.groups.service
 
 import de.tabmates.server.common.infra.messagequeue.EventPublisher
+import de.tabmates.server.groups.domain.event.RecurringSeriesChangedEvent
 import de.tabmates.server.groups.domain.exception.GroupNotFoundException
 import de.tabmates.server.groups.domain.exception.InvalidRecurringRuleException
 import de.tabmates.server.groups.domain.exception.RecurringEntriesDisabledException
 import de.tabmates.server.groups.domain.exception.RecurringSeriesNotFoundException
+import de.tabmates.server.groups.domain.exception.TooManyActiveSeriesException
 import de.tabmates.server.groups.domain.model.EntryType
 import de.tabmates.server.groups.domain.model.RecurrenceFrequency
+import de.tabmates.server.groups.domain.model.RecurringSeries
 import de.tabmates.server.groups.domain.model.RecurringTemplate
 import de.tabmates.server.groups.domain.model.Split
 import de.tabmates.server.groups.domain.model.TabEntrySplit
 import de.tabmates.server.groups.infra.config.RecurringEntriesConfig
 import de.tabmates.server.groups.infra.database.entities.GroupEntity
 import de.tabmates.server.groups.infra.database.entities.GroupParticipantEntity
+import de.tabmates.server.groups.infra.database.entities.RecurringExceptionEntity
 import de.tabmates.server.groups.infra.database.entities.RecurringRuleEntity
 import de.tabmates.server.groups.infra.database.entities.RecurringSeriesEntity
 import de.tabmates.server.groups.infra.database.entities.UserTypeDatabase
@@ -60,6 +64,10 @@ class RecurringSeriesServiceTest {
     private val groupRepository = mockk<GroupRepository>(relaxed = true)
     private val groupParticipantRepository = mockk<GroupParticipantRepository>(relaxed = true)
     private val tabEntryRepository = mockk<TabEntryRepository>(relaxed = true)
+    private val applicationEventPublisher = mockk<ApplicationEventPublisher>(relaxed = true)
+
+    /** The route to the broker, and from there to FCM. Held here so a test can assert it is unused. */
+    private val eventPublisher = mockk<EventPublisher>(relaxed = true)
     private val config = RecurringEntriesConfig(enabled = true)
 
     private val tabEntryService =
@@ -69,7 +77,7 @@ class RecurringSeriesServiceTest {
             tabEntryRepository = tabEntryRepository,
             tabEntryHistoryRepository = mockk<TabEntryHistoryRepository>(relaxed = true),
             applicationEventPublisher = mockk<ApplicationEventPublisher>(relaxed = true),
-            eventPublisher = mockk<EventPublisher>(relaxed = true),
+            eventPublisher = eventPublisher,
             tabEntrySplitRepository = mockk<TabEntrySplitRepository>(relaxed = true),
             groupActivityService = mockk<GroupActivityService>(relaxed = true),
             recurringSeriesRepository = recurringSeriesRepository,
@@ -86,6 +94,7 @@ class RecurringSeriesServiceTest {
             tabEntryRepository = tabEntryRepository,
             tabEntryService = tabEntryService,
             config = config,
+            applicationEventPublisher = applicationEventPublisher,
         )
 
     private val groupId = UUID.randomUUID()
@@ -119,6 +128,9 @@ class RecurringSeriesServiceTest {
         every { groupParticipantRepository.findById(ownerId) } returns Optional.of(owner)
         every { recurringSeriesRepository.countByCreatedByUserIdAndIsActiveTrue(any()) } returns 0
         every { recurringRuleRepository.findLatestBySeriesId(any()) } returns storedRule()
+        // The list path batches instead: one query for the group's rules, newest revision picked
+        // per series in memory.
+        every { recurringRuleRepository.findAllBySeriesIdIn(any()) } returns listOf(storedRule())
     }
 
     private fun template(
@@ -217,13 +229,19 @@ class RecurringSeriesServiceTest {
 
     // region quota
 
+    /**
+     * Its own exception, not [InvalidRecurringRuleException]: the template is fine and the account is
+     * full, and a client showing "fix this field" for that sends the member to the wrong screen.
+     */
     @Test
     fun `a member at the active-series limit cannot create another`() {
         config.maxActiveSeriesPerUser = 3
         every { recurringSeriesRepository.countByCreatedByUserIdAndIsActiveTrue(ownerId) } returns 3
 
-        val error = assertThrows<InvalidRecurringRuleException> { create() }
+        val error = assertThrows<TooManyActiveSeriesException> { create() }
 
+        // Carried rather than only spelled into the message, so a client can render "3 of 3 used".
+        assertEquals(3, error.limit)
         assertTrue(error.message!!.contains("3"))
         verify { recurringRuleRepository wasNot Called }
     }
@@ -577,6 +595,190 @@ class RecurringSeriesServiceTest {
                 ),
             )
         }
+    }
+
+    // endregion
+
+    // region skips on the wire
+
+    private fun storedException(occurrenceDate: LocalDate) =
+        RecurringExceptionEntity(
+            seriesId = seriesId,
+            occurrenceDate = occurrenceDate,
+            createdByUserId = ownerId,
+        )
+
+    /**
+     * Nothing else reports a skip back. A client renders a due-but-unwritten occurrence as a
+     * placeholder, so a skip it cannot see becomes a placeholder that never resolves — no entry is
+     * ever written for that slot — and it sits in the list and in the balance indefinitely.
+     */
+    @Test
+    fun `a group's schedules carry the dates that were skipped`() {
+        val skipped = today.plusDays(5)
+        every { recurringSeriesRepository.findAllByGroupId(groupId) } returns listOf(storedSeries())
+        every { recurringExceptionRepository.findAllBySeriesIdIn(setOf(seriesId)) } returns
+            listOf(storedException(skipped))
+
+        val series = service.getSeriesForGroup(groupId, ownerId)
+
+        assertEquals(listOf(skipped), series.single().skippedOccurrenceDates)
+    }
+
+    @Test
+    fun `past skips are shipped too, because a skipped slot is still consumed`() {
+        val old = today.minusMonths(6)
+        val upcoming = today.plusDays(5)
+        every { recurringSeriesRepository.findAllByGroupId(groupId) } returns listOf(storedSeries())
+        every { recurringExceptionRepository.findAllBySeriesIdIn(setOf(seriesId)) } returns
+            listOf(storedException(upcoming), storedException(old))
+
+        val series = service.getSeriesForGroup(groupId, ownerId)
+
+        // Ascending, and the old one kept: dropping it would leave a client unable to tell it from a
+        // slot that was never skipped, and a COUNT series would be projected past its real end.
+        assertEquals(listOf(old, upcoming), series.single().skippedOccurrenceDates)
+    }
+
+    @Test
+    fun `a group's rules and skips are fetched in one query each, not one per series`() {
+        every { recurringSeriesRepository.findAllByGroupId(groupId) } returns
+            listOf(storedSeries(), storedSeries(), storedSeries())
+
+        service.getSeriesForGroup(groupId, ownerId)
+
+        verify(exactly = 1) { recurringExceptionRepository.findAllBySeriesIdIn(any()) }
+        verify(exactly = 0) { recurringExceptionRepository.findAllBySeriesId(any()) }
+        verify(exactly = 1) { recurringRuleRepository.findAllBySeriesIdIn(any()) }
+        verify(exactly = 0) { recurringRuleRepository.findLatestBySeriesId(any()) }
+    }
+
+    // endregion
+
+    // region broadcasting
+
+    private fun stubMutablePaths() {
+        every { recurringSeriesRepository.findByIdForUpdate(seriesId) } returns storedSeries()
+        every { tabEntryRepository.findByRecurringSlot(seriesId, any()) } returns null
+        every { recurringExceptionRepository.save(any()) } answers { firstArg() }
+    }
+
+    private fun publishedSeries(): List<RecurringSeries> {
+        val events = mutableListOf<RecurringSeriesChangedEvent>()
+        verify { applicationEventPublisher.publishEvent(capture(events)) }
+        return events.map { it.series }
+    }
+
+    /**
+     * A schedule governs what every member's screen projects, not just the editor's. Without this
+     * frame the change reaches everyone else only on their next sync — for a client holding a healthy
+     * socket, its next reconnect.
+     */
+    @Test
+    fun `creating a schedule tells the rest of the group`() {
+        // Against what was returned rather than a fixed id: with no id from the caller the service
+        // mints one itself, and the point here is that the broadcast carries the series that was
+        // just created.
+        val created = create()
+
+        val series = publishedSeries().single()
+        assertEquals(created.id, series.id)
+        assertEquals(groupId, series.groupId)
+    }
+
+    @Test
+    fun `a replayed create announces the series again`() {
+        // The broadcast the original create sent is exactly what a client retrying after a dropped
+        // response may have missed.
+        every { recurringSeriesRepository.findById(seriesId) } returns Optional.of(storedSeries())
+
+        service.createSeries(groupId, ownerId, template(), seriesId)
+
+        assertEquals(seriesId, publishedSeries().single().id)
+    }
+
+    @Test
+    fun `an edit announces the schedule that replaced the old one`() {
+        val start = today.plusDays(1)
+        val effectiveFrom = start.plusMonths(1)
+        stubMutablePaths()
+        every { recurringRuleRepository.findLatestBySeriesId(seriesId) } returns storedRule(start)
+
+        service.updateThisAndFuture(seriesId, ownerId, effectiveFrom, template(startDate = effectiveFrom))
+
+        assertEquals(seriesId, publishedSeries().single().id)
+    }
+
+    @Test
+    fun `a skip announces the schedule with that date already on it`() {
+        val skipped = today.plusDays(5)
+        stubMutablePaths()
+        // Read back after the insert rather than appended in memory, so the frame carries the same
+        // set the next sync would return.
+        every { recurringExceptionRepository.findAllBySeriesId(seriesId) } returns
+            listOf(storedException(skipped))
+
+        service.skipOccurrence(seriesId, skipped, ownerId)
+
+        assertEquals(listOf(skipped), publishedSeries().single().skippedOccurrenceDates)
+    }
+
+    @Test
+    fun `an unskip announces the schedule`() {
+        stubMutablePaths()
+        every {
+            recurringExceptionRepository.deleteBySeriesIdAndOccurrenceDate(seriesId, any())
+        } returns 1
+
+        service.unskipOccurrence(seriesId, today.plusDays(5), ownerId)
+
+        assertEquals(seriesId, publishedSeries().single().id)
+    }
+
+    @Test
+    fun `ending a schedule announces it as inactive`() {
+        stubMutablePaths()
+
+        service.endSeries(seriesId, ownerId)
+
+        assertFalse(publishedSeries().single().isActive)
+    }
+
+    /** A frame that says nothing changed is noise every member's socket has to carry. */
+    @Test
+    fun `paths that change nothing announce nothing`() {
+        stubMutablePaths()
+        every { recurringSeriesRepository.findByIdForUpdate(seriesId) } returns
+            storedSeries(isActive = false)
+        every {
+            recurringExceptionRepository.existsBySeriesIdAndOccurrenceDate(seriesId, any())
+        } returns true
+        every {
+            recurringExceptionRepository.deleteBySeriesIdAndOccurrenceDate(seriesId, any())
+        } returns 0
+
+        service.skipOccurrence(seriesId, today.plusDays(5), ownerId)
+        service.unskipOccurrence(seriesId, today.plusDays(5), ownerId)
+        service.endSeries(seriesId, ownerId)
+
+        verify(exactly = 0) {
+            applicationEventPublisher.publishEvent(any<RecurringSeriesChangedEvent>())
+        }
+    }
+
+    /**
+     * The broker is the route to FCM and the notification stream. A schedule edit belongs on an open
+     * screen, not on everyone's lock screen — the same call [TabEntryService.materializeOccurrence]
+     * makes for the entries a schedule produces.
+     */
+    @Test
+    fun `a schedule change never reaches the broker`() {
+        stubMutablePaths()
+
+        create()
+        service.endSeries(seriesId, ownerId)
+
+        verify { eventPublisher wasNot Called }
     }
 
     // endregion
