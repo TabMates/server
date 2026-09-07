@@ -15,7 +15,7 @@
 # The runtime half below is deliberately identical to the second stage of Dockerfile.dev. Change
 # one, change the other, or dev and production stop agreeing on how the server is run.
 
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 
 # Install required packages for better security, debugging, and health checks
 RUN apk add --no-cache \
