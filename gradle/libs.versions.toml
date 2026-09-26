@@ -1,6 +1,6 @@
 [versions]
 firebase = "9.9.0"
-flyway = "13.7.0"
+flyway = "13.8.0"
 h2 = "2.5.250"
 jackson = "3.2.3"
 jakarta = "6.1.0"
