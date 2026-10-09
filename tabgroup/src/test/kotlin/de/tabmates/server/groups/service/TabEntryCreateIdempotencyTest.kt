@@ -1,6 +1,7 @@
 package de.tabmates.server.groups.service
 
 import de.tabmates.server.common.infra.messagequeue.EventPublisher
+import de.tabmates.server.groups.domain.exception.GroupNotFoundException
 import de.tabmates.server.groups.domain.model.Split
 import de.tabmates.server.groups.domain.model.TabEntrySplit
 import de.tabmates.server.groups.infra.database.entities.GroupParticipantEntity
@@ -9,6 +10,7 @@ import de.tabmates.server.groups.infra.database.entities.UserTypeDatabase
 import de.tabmates.server.groups.infra.database.entities.types.EntryTypeDatabase
 import de.tabmates.server.groups.infra.database.repositories.GroupParticipantRepository
 import de.tabmates.server.groups.infra.database.repositories.GroupRepository
+import de.tabmates.server.groups.infra.database.repositories.RecurringSeriesRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntryHistoryRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntryRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntrySplitRepository
@@ -16,6 +18,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.springframework.context.ApplicationEventPublisher
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -38,6 +41,8 @@ class TabEntryCreateIdempotencyTest {
     private val tabEntrySplitRepository = mockk<TabEntrySplitRepository>(relaxed = true)
     private val groupActivityService = mockk<GroupActivityService>(relaxed = true)
 
+    private val recurringSeriesRepository = mockk<RecurringSeriesRepository>(relaxed = true)
+
     private val service =
         TabEntryService(
             groupRepository = groupRepository,
@@ -48,6 +53,7 @@ class TabEntryCreateIdempotencyTest {
             eventPublisher = eventPublisher,
             tabEntrySplitRepository = tabEntrySplitRepository,
             groupActivityService = groupActivityService,
+            recurringSeriesRepository = recurringSeriesRepository,
         )
 
     private val groupId = UUID.randomUUID()
@@ -190,6 +196,67 @@ class TabEntryCreateIdempotencyTest {
                 any(),
                 any(),
                 any(),
+            )
+        }
+    }
+
+    /**
+     * The replay lookup runs before any authorization, on an id the caller chose. Unscoped, it hands
+     * back the title, amount and participants of any entry on the server to whoever names its id.
+     * A mismatch has to fall through into the normal path rather than answer from another group.
+     *
+     * Checked on both entry paths, because addSplitEntry and addSettlement carry their own copy of
+     * the lookup — the scoping holding on one says nothing about the other.
+     */
+    @Test
+    fun `a replay id belonging to another group is not answered from, on the split path`() {
+        val otherGroupId = UUID.randomUUID()
+        every { tabEntryRepository.findById(entryId) } returns Optional.of(existing)
+        every { groupRepository.findGroupById(otherGroupId, creatorId) } returns null
+
+        assertThrows<GroupNotFoundException> {
+            service.addExpense(
+                groupId = otherGroupId,
+                creatorId = creatorId,
+                paidByUserId = creatorId,
+                title = "probe",
+                description = "d",
+                amount = BigDecimal("10.00"),
+                currency = Currency.getInstance("EUR"),
+                entryDate = LocalDate.now(),
+                splits =
+                    listOf(
+                        TabEntrySplit(
+                            id = UUID.randomUUID(),
+                            participantId = creatorId,
+                            participant = null,
+                            split = Split.Equal,
+                            resolvedAmount = BigDecimal("10.00"),
+                        ),
+                    ),
+                tabEntryId = entryId,
+            )
+        }
+    }
+
+    @Test
+    fun `a replay id belonging to another group is not answered from`() {
+        val otherGroupId = UUID.randomUUID()
+        every { tabEntryRepository.findById(entryId) } returns Optional.of(existing)
+        every { groupRepository.findGroupById(otherGroupId, creatorId) } returns null
+
+        assertThrows<GroupNotFoundException> {
+            service.addSettlement(
+                groupId = otherGroupId,
+                creatorId = creatorId,
+                paidByUserId = creatorId,
+                receivedByUserId = receiverId,
+                title = "probe",
+                description = "d",
+                amount = BigDecimal("10.00"),
+                currency = Currency.getInstance("EUR"),
+                entryDate = LocalDate.now(),
+                tabEntryId = entryId,
             )
         }
     }

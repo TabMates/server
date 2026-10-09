@@ -9,10 +9,13 @@ import de.tabmates.server.groups.api.dto.CreateGroupRequestDto
 import de.tabmates.server.groups.api.dto.GroupDto
 import de.tabmates.server.groups.api.dto.GroupInvitePreviewDto
 import de.tabmates.server.groups.api.dto.JoinGroupWithInviteTokenDto
+import de.tabmates.server.groups.api.dto.RecurringSeriesDto
 import de.tabmates.server.groups.api.dto.TabEntryDto
 import de.tabmates.server.groups.api.dto.UpdateGroupRequestDto
 import de.tabmates.server.groups.api.mappers.toGroupDto
+import de.tabmates.server.groups.api.mappers.toRecurringSeriesDto
 import de.tabmates.server.groups.service.GroupService
+import de.tabmates.server.groups.service.RecurringSeriesService
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -29,6 +32,7 @@ import org.springframework.web.server.ResponseStatusException
 @RequestMapping("/api/group")
 class GroupController(
     private val groupService: GroupService,
+    private val recurringSeriesService: RecurringSeriesService,
 ) {
     @GetMapping("{groupId}/tab-entries")
     fun getTabEntriesForGroup(
@@ -40,6 +44,19 @@ class GroupController(
 
         return groupService.getTabEntries(groupId)
     }
+
+    /**
+     * Every recurring schedule in the group, active and ended alike — the same "return everything,
+     * let the client filter" shape as the tab-entry listing above. Membership is checked inside the
+     * service.
+     */
+    @GetMapping("{groupId}/recurring-series")
+    fun getRecurringSeriesForGroup(
+        @PathVariable("groupId") groupId: GroupId,
+    ): List<RecurringSeriesDto> =
+        recurringSeriesService
+            .getSeriesForGroup(groupId, requestedUserId)
+            .map { it.toRecurringSeriesDto() }
 
     @GetMapping("{groupId}")
     fun getGroup(

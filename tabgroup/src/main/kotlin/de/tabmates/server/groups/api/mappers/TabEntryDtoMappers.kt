@@ -34,6 +34,8 @@ fun TabEntry.toTabEntryDto(): TabEntryDto =
                 version = version,
                 deletedAt = deletedAt,
                 deletedBy = deletedBy?.toGroupParticipantDto(),
+                recurringSeriesId = recurringSeriesId,
+                recurringOccurrenceDate = recurringOccurrenceDate,
             )
         }
 
@@ -56,6 +58,8 @@ fun TabEntry.toTabEntryDto(): TabEntryDto =
                 version = version,
                 deletedAt = deletedAt,
                 deletedBy = deletedBy?.toGroupParticipantDto(),
+                recurringSeriesId = recurringSeriesId,
+                recurringOccurrenceDate = recurringOccurrenceDate,
             )
         }
 
@@ -78,6 +82,8 @@ fun TabEntry.toTabEntryDto(): TabEntryDto =
                 version = version,
                 deletedAt = deletedAt,
                 deletedBy = deletedBy?.toGroupParticipantDto(),
+                recurringSeriesId = recurringSeriesId,
+                recurringOccurrenceDate = recurringOccurrenceDate,
             )
         }
     }

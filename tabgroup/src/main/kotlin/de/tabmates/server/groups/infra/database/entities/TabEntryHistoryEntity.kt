@@ -1,6 +1,7 @@
 package de.tabmates.server.groups.infra.database.entities
 
 import de.tabmates.server.common.domain.type.GroupId
+import de.tabmates.server.common.domain.type.RecurringSeriesId
 import de.tabmates.server.common.domain.type.TabEntryHistoryId
 import de.tabmates.server.common.domain.type.TabEntryId
 import de.tabmates.server.common.domain.type.UserId
@@ -152,4 +153,13 @@ class TabEntryHistoryEntity(
      */
     @Column(name = "splits_snapshot", nullable = false, length = 4096)
     var splitsSnapshot: String,
+    /**
+     * The recurring series that produced the entry, and which of its slots the entry filled. Null
+     * for hand-created entries. Plain UUIDs with no relation, like almost every other actor column
+     * here — this table is immutable audit data.
+     */
+    @Column(name = "recurring_series_id", nullable = true)
+    var recurringSeriesId: RecurringSeriesId? = null,
+    @Column(name = "recurring_occurrence_date", nullable = true)
+    var recurringOccurrenceDate: LocalDate? = null,
 )

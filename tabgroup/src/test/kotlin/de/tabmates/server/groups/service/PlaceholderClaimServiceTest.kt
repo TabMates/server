@@ -11,6 +11,10 @@ import de.tabmates.server.groups.infra.database.entities.types.EntryTypeDatabase
 import de.tabmates.server.groups.infra.database.repositories.GroupActivityRepository
 import de.tabmates.server.groups.infra.database.repositories.GroupMembershipHistoryRepository
 import de.tabmates.server.groups.infra.database.repositories.GroupParticipantRepository
+import de.tabmates.server.groups.infra.database.repositories.RecurringExceptionRepository
+import de.tabmates.server.groups.infra.database.repositories.RecurringRuleRepository
+import de.tabmates.server.groups.infra.database.repositories.RecurringSeriesRepository
+import de.tabmates.server.groups.infra.database.repositories.RecurringTemplateSplitRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntryHistoryRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntryRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntrySplitRepository
@@ -19,6 +23,7 @@ import de.tabmates.server.groups.infra.snapshot.SplitsSnapshotCodec
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import io.mockk.verifyOrder
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import java.math.BigDecimal
@@ -36,6 +41,10 @@ class PlaceholderClaimServiceTest {
     private val tabEntryHistoryRepository = mockk<TabEntryHistoryRepository>(relaxed = true)
     private val groupActivityRepository = mockk<GroupActivityRepository>(relaxed = true)
     private val groupMembershipHistoryRepository = mockk<GroupMembershipHistoryRepository>(relaxed = true)
+    private val recurringSeriesRepository = mockk<RecurringSeriesRepository>(relaxed = true)
+    private val recurringRuleRepository = mockk<RecurringRuleRepository>(relaxed = true)
+    private val recurringTemplateSplitRepository = mockk<RecurringTemplateSplitRepository>(relaxed = true)
+    private val recurringExceptionRepository = mockk<RecurringExceptionRepository>(relaxed = true)
 
     private val service =
         PlaceholderClaimService(
@@ -45,6 +54,10 @@ class PlaceholderClaimServiceTest {
             tabEntryHistoryRepository = tabEntryHistoryRepository,
             groupActivityRepository = groupActivityRepository,
             groupMembershipHistoryRepository = groupMembershipHistoryRepository,
+            recurringSeriesRepository = recurringSeriesRepository,
+            recurringRuleRepository = recurringRuleRepository,
+            recurringTemplateSplitRepository = recurringTemplateSplitRepository,
+            recurringExceptionRepository = recurringExceptionRepository,
         )
 
     private val placeholderId = UUID.randomUUID()
@@ -97,6 +110,75 @@ class PlaceholderClaimServiceTest {
         verify(exactly = 1) { groupParticipantRepository.delete(placeholder) }
 
         assertTrue(grp.participants.none { it.userId == placeholderId })
+    }
+
+    @Test
+    fun `recurring schedules are remapped before the placeholder is deleted`() {
+        val placeholder = participant(placeholderId, UserTypeDatabase.PLACEHOLDER)
+        val grp = group(placeholderInGroup = true, placeholder = placeholder)
+        every { groupParticipantRepository.findByUserIdForUpdate(placeholderId) } returns placeholder
+        every { tabEntryHistoryRepository.findBySplitsSnapshotContaining(any(), any()) } returns emptyList()
+
+        service.reassignAndDeletePlaceholder(grp, placeholderId, claimerId)
+
+        // Every one of these columns is a foreign key. Miss any of them and claiming a placeholder
+        // that a schedule pays, pays out to, or splits between fails the delete outright — and a
+        // schedule that somehow survived would keep generating entries against an unresolvable id.
+        // Ordered, because that is the half of this the column list alone does not pin down: all
+        // four have to land before the participant row goes.
+        verifyOrder {
+            recurringRuleRepository.reassignAllUserReferences(groupId, placeholderId, claimerId)
+            recurringTemplateSplitRepository.reassignParticipant(groupId, placeholderId, claimerId)
+            recurringSeriesRepository.reassignCreator(groupId, placeholderId, claimerId)
+            recurringExceptionRepository.reassignCreator(groupId, placeholderId, claimerId)
+            groupParticipantRepository.delete(placeholder)
+        }
+        verify(
+            exactly = 1,
+        ) { recurringRuleRepository.reassignAllUserReferences(groupId, placeholderId, claimerId) }
+        verify(
+            exactly = 1,
+        ) { recurringTemplateSplitRepository.reassignParticipant(groupId, placeholderId, claimerId) }
+        verify(exactly = 1) { recurringSeriesRepository.reassignCreator(groupId, placeholderId, claimerId) }
+        verify(exactly = 1) { recurringExceptionRepository.reassignCreator(groupId, placeholderId, claimerId) }
+        verify(exactly = 1) { groupParticipantRepository.delete(placeholder) }
+    }
+
+    /**
+     * Only `recurring_series.updated_at` is the delta-sync cursor for a schedule, and three of the
+     * four remaps above write child rows that never dirty it. Without the bump a client that syncs
+     * with a `since` keeps the template it already had — still naming the participant id this claim
+     * just deleted, which no lookup on that client will ever resolve again.
+     */
+    @Test
+    fun `remapping a schedule moves the delta-sync cursor so clients see the new participant`() {
+        val placeholder = participant(placeholderId, UserTypeDatabase.PLACEHOLDER)
+        val grp = group(placeholderInGroup = true, placeholder = placeholder)
+        every { groupParticipantRepository.findByUserIdForUpdate(placeholderId) } returns placeholder
+        every { tabEntryHistoryRepository.findBySplitsSnapshotContaining(any(), any()) } returns emptyList()
+        every {
+            recurringTemplateSplitRepository.reassignParticipant(groupId, placeholderId, claimerId)
+        } returns 1
+
+        service.reassignAndDeletePlaceholder(grp, placeholderId, claimerId)
+
+        verifyOrder {
+            recurringTemplateSplitRepository.reassignParticipant(groupId, placeholderId, claimerId)
+            recurringSeriesRepository.touchAllByGroupId(groupId, any())
+        }
+    }
+
+    /** A group with no schedules must not have every series' cursor moved for nothing. */
+    @Test
+    fun `a claim that remaps no schedule leaves the sync cursor alone`() {
+        val placeholder = participant(placeholderId, UserTypeDatabase.PLACEHOLDER)
+        val grp = group(placeholderInGroup = true, placeholder = placeholder)
+        every { groupParticipantRepository.findByUserIdForUpdate(placeholderId) } returns placeholder
+        every { tabEntryHistoryRepository.findBySplitsSnapshotContaining(any(), any()) } returns emptyList()
+
+        service.reassignAndDeletePlaceholder(grp, placeholderId, claimerId)
+
+        verify(exactly = 0) { recurringSeriesRepository.touchAllByGroupId(any(), any()) }
     }
 
     @Test

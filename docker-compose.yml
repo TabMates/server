@@ -101,6 +101,9 @@ services:
       # Inactivity account sweep, off unless you set it. Thresholds live in application.yml; read
       # the note in application-production.yml before turning it on anywhere with real accounts.
       TABMATES_ACCOUNT_RETENTION_ENABLED: ${TABMATES_ACCOUNT_RETENTION_ENABLED:-false}
+      # Recurring-entry generation, on by default. Set to false to stop the sweep and refuse the
+      # schedule endpoints; entries already written are left alone either way.
+      TABMATES_RECURRING_ENTRIES_ENABLED: ${TABMATES_RECURRING_ENTRIES_ENABLED:-true}
 
       # Required: FirebasePushNotificationService rethrows on failure, so the server does not
       # start without a parseable service-account JSON. See .env.example.

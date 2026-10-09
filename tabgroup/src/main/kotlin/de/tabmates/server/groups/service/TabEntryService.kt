@@ -2,10 +2,12 @@ package de.tabmates.server.groups.service
 
 import de.tabmates.server.common.domain.events.tabgroup.TabGroupEvent
 import de.tabmates.server.common.domain.type.GroupId
+import de.tabmates.server.common.domain.type.RecurringSeriesId
 import de.tabmates.server.common.domain.type.TabEntryId
 import de.tabmates.server.common.domain.type.UserId
 import de.tabmates.server.common.infra.messagequeue.EventPublisher
 import de.tabmates.server.groups.domain.event.TabEntryDeletedEvent
+import de.tabmates.server.groups.domain.event.TabEntryMaterializedEvent
 import de.tabmates.server.groups.domain.exception.GroupNotFoundException
 import de.tabmates.server.groups.domain.exception.GroupParticipantNotFoundException
 import de.tabmates.server.groups.domain.exception.InvalidTabEntryException
@@ -15,6 +17,7 @@ import de.tabmates.server.groups.domain.model.EntryType
 import de.tabmates.server.groups.domain.model.TabEntry
 import de.tabmates.server.groups.domain.model.TabEntryHistory
 import de.tabmates.server.groups.domain.model.TabEntrySplit
+import de.tabmates.server.groups.infra.database.entities.RecurringRuleEntity
 import de.tabmates.server.groups.infra.database.entities.TabEntryEntity
 import de.tabmates.server.groups.infra.database.entities.TabEntryHistoryEntity
 import de.tabmates.server.groups.infra.database.entities.TabEntrySplitEntity
@@ -33,6 +36,7 @@ import de.tabmates.server.groups.infra.database.mappers.toTabEntryHistory
 import de.tabmates.server.groups.infra.database.mappers.toValue
 import de.tabmates.server.groups.infra.database.repositories.GroupParticipantRepository
 import de.tabmates.server.groups.infra.database.repositories.GroupRepository
+import de.tabmates.server.groups.infra.database.repositories.RecurringSeriesRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntryHistoryRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntryRepository
 import de.tabmates.server.groups.infra.database.repositories.TabEntrySplitRepository
@@ -41,6 +45,7 @@ import de.tabmates.server.groups.infra.snapshot.toSplitsSnapshotJson
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -59,6 +64,7 @@ class TabEntryService(
     private val eventPublisher: EventPublisher,
     private val tabEntrySplitRepository: TabEntrySplitRepository,
     private val groupActivityService: GroupActivityService,
+    private val recurringSeriesRepository: RecurringSeriesRepository,
 ) {
     companion object {
         // Match the backing column widths: TabEntryEntity.title is an implicit 255-char varchar,
@@ -84,6 +90,8 @@ class TabEntryService(
         entryDate: LocalDate,
         splits: List<TabEntrySplit>,
         tabEntryId: TabEntryId? = null,
+        recurringSeriesId: RecurringSeriesId? = null,
+        recurringOccurrenceDate: LocalDate? = null,
     ): TabEntry =
         addSplitEntry(
             EntryType.EXPENSE,
@@ -98,6 +106,8 @@ class TabEntryService(
             entryDate,
             splits,
             tabEntryId,
+            recurringSeriesId,
+            recurringOccurrenceDate,
         )
 
     @Transactional
@@ -113,6 +123,8 @@ class TabEntryService(
         entryDate: LocalDate,
         splits: List<TabEntrySplit>,
         tabEntryId: TabEntryId? = null,
+        recurringSeriesId: RecurringSeriesId? = null,
+        recurringOccurrenceDate: LocalDate? = null,
     ): TabEntry =
         addSplitEntry(
             EntryType.INCOME,
@@ -127,6 +139,8 @@ class TabEntryService(
             entryDate,
             splits,
             tabEntryId,
+            recurringSeriesId,
+            recurringOccurrenceDate,
         )
 
     @Transactional
@@ -142,12 +156,18 @@ class TabEntryService(
         exchangeRate: BigDecimal? = null,
         entryDate: LocalDate,
         tabEntryId: TabEntryId? = null,
+        recurringSeriesId: RecurringSeriesId? = null,
+        recurringOccurrenceDate: LocalDate? = null,
     ): TabEntry {
-        // Idempotent replay: see addSplitEntry. A re-sent settlement with the same client id is a
-        // no-op that returns the already-persisted entry.
+        // Idempotent replay: see addSplitEntry, including why the lookup is scoped to the group.
         if (tabEntryId != null) {
-            tabEntryRepository.findByIdOrNull(tabEntryId)?.let { return it.toTabEntry() }
+            tabEntryRepository
+                .findByIdOrNull(tabEntryId)
+                ?.takeIf { it.groupId == groupId }
+                ?.let { return it.toTabEntry() }
         }
+        resolveRecurringSlot(groupId, recurringSeriesId, recurringOccurrenceDate)
+            ?.let { return it.toTabEntry() }
 
         val group =
             groupRepository.findGroupById(groupId, creatorId)
@@ -194,6 +214,8 @@ class TabEntryService(
             paidByUserId = paidByUserId,
             receivedByUserId = receivedByUserId,
             lastModifiedByUserId = creatorId,
+            recurringSeriesId = recurringSeriesId,
+            recurringOccurrenceDate = recurringOccurrenceDate,
         )
         val savedTabEntry =
             tabEntryRepository.findByIdOrNull(newTabEntryId)
@@ -218,6 +240,88 @@ class TabEntryService(
                 ),
         )
         return savedTabEntry.toTabEntry()
+    }
+
+    /**
+     * Writes the occurrence a recurring [rule] owes for [occurrenceDate].
+     *
+     * Handles all three entry types from the one template, because a series' type is fixed for its
+     * whole life — only whether splits or a receiver are written differs.
+     *
+     * Two things separate this from the hand-created paths above:
+     *
+     * 1. **It never publishes a [TabGroupEvent].** That is the sole route to the broker, and from
+     *    there to push notifications and the notification stream, so skipping it is what makes
+     *    generated entries silent. Open group screens still update, via [TabEntryMaterializedEvent].
+     * 2. **Idempotency keys off the slot, not an id.** A client that rendered this occurrence
+     *    offline and let the user edit it may already have claimed the slot; if so this returns that
+     *    row untouched. Trying to insert anyway would hit `uq_tab_entries_recurring_series_occurrence`.
+     *    [OccurrenceWrite.created] is how the caller tells the two apart, so the sweep can report
+     *    what it actually wrote rather than what it was asked to consider.
+     *
+     * Membership of the payer, receiver and split participants is validated by the caller against
+     * the group's *current* members before this is reached — a template can go stale when someone
+     * leaves, and materializing then would break the same invariant the create paths enforce.
+     *
+     * [Propagation.MANDATORY] because the caller owns the transaction that also advances the rule's
+     * cursor: writing an occurrence without moving the cursor would generate it again tomorrow.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    internal fun materializeOccurrence(
+        rule: RecurringRuleEntity,
+        entryType: EntryType,
+        groupId: GroupId,
+        occurrenceDate: LocalDate,
+        exchangeRate: BigDecimal?,
+    ): OccurrenceWrite {
+        tabEntryRepository.findByRecurringSlot(rule.seriesId, occurrenceDate)?.let {
+            return OccurrenceWrite(it.toTabEntry(), created = false)
+        }
+
+        val isSettlement = entryType == EntryType.SETTLEMENT
+        val newTabEntryId = UUID.randomUUID()
+
+        tabEntryRepository.insertWithId(
+            id = newTabEntryId,
+            title = rule.title,
+            description = rule.description,
+            amount = rule.amount,
+            currency = rule.currency.currencyCode,
+            exchangeRate = exchangeRate,
+            entryType = entryType.toEntryTypeDatabase().name,
+            entryDate = occurrenceDate,
+            groupId = groupId,
+            // No system participant exists, and these columns are NOT NULL foreign keys, so the
+            // person who set the series up is credited for the entries it produces.
+            creatorId = rule.createdByUserId,
+            paidByUserId = rule.paidByUserId,
+            receivedByUserId = rule.receivedByUserId.takeIf { isSettlement },
+            lastModifiedByUserId = rule.createdByUserId,
+            recurringSeriesId = rule.seriesId,
+            recurringOccurrenceDate = occurrenceDate,
+        )
+        if (!isSettlement) {
+            rule.templateSplits.forEach { split ->
+                tabEntrySplitRepository.insertWithId(
+                    id = UUID.randomUUID(),
+                    tabEntryId = newTabEntryId,
+                    participantId = split.participantId,
+                    splitType = split.splitType.name,
+                    value = split.value,
+                    resolvedAmount = split.resolvedAmount,
+                )
+            }
+        }
+
+        val savedTabEntry =
+            tabEntryRepository.findByIdOrNull(newTabEntryId)
+                ?: throw TabEntryNotFoundException()
+        saveHistory(savedTabEntry, ChangeType.CREATED, rule.createdByUserId)
+        recordEntryActivity(savedTabEntry, ActivityType.ENTRY_CREATED, rule.createdByUserId)
+
+        val tabEntry = savedTabEntry.toTabEntry()
+        applicationEventPublisher.publishEvent(TabEntryMaterializedEvent(groupId, tabEntry))
+        return OccurrenceWrite(tabEntry, created = true)
     }
 
     /**
@@ -562,6 +666,8 @@ class TabEntryService(
         entryDate: LocalDate,
         splits: List<TabEntrySplit>,
         tabEntryId: TabEntryId?,
+        recurringSeriesId: RecurringSeriesId? = null,
+        recurringOccurrenceDate: LocalDate? = null,
     ): TabEntry {
         if (splits.isEmpty()) {
             throw InvalidTabEntryException("${entryType.name} entries must have non-empty splits")
@@ -569,9 +675,19 @@ class TabEntryService(
 
         // Idempotent replay: an offline client re-sending a create with the same client-generated
         // id (after reconnect) must not error or double-insert. Return the existing entry as-is.
+        //
+        // Scoped to the group being written to, because the id is client-supplied and this runs
+        // before any authorization: an unscoped lookup hands back the title, amount and
+        // participants of any entry on the server to whoever names its id. A mismatch falls through
+        // rather than reporting one, so nothing here confirms an id exists elsewhere.
         if (tabEntryId != null) {
-            tabEntryRepository.findByIdOrNull(tabEntryId)?.let { return it.toTabEntry() }
+            tabEntryRepository
+                .findByIdOrNull(tabEntryId)
+                ?.takeIf { it.groupId == groupId }
+                ?.let { return it.toTabEntry() }
         }
+        resolveRecurringSlot(groupId, recurringSeriesId, recurringOccurrenceDate)
+            ?.let { return it.toTabEntry() }
 
         val group =
             groupRepository.findGroupById(groupId, creatorId)
@@ -613,6 +729,8 @@ class TabEntryService(
             paidByUserId = paidByUserId,
             receivedByUserId = null,
             lastModifiedByUserId = creatorId,
+            recurringSeriesId = recurringSeriesId,
+            recurringOccurrenceDate = recurringOccurrenceDate,
         )
         splits.forEach { split ->
             tabEntrySplitRepository.insertWithId(
@@ -789,9 +907,44 @@ class TabEntryService(
         return savedTabEntry.toTabEntry()
     }
 
+    /**
+     * Resolves the recurring slot a client is claiming, or null when this is an ordinary entry.
+     *
+     * This is how an occurrence a client rendered offline, and the user then edited, converges with
+     * the one the sweep would have written: the pair identifies a slot, and the slot already being
+     * filled means the answer is "here is that entry", not "here is a second one". The unique index
+     * behind `(recurring_series_id, recurring_occurrence_date)` is the backstop if two writers reach
+     * the insert at once.
+     *
+     * The series must belong to the group being written to. Without that check a member could point
+     * an entry at a series in a group they are not in, claiming a slot there and quietly stopping
+     * that group's next occurrence from ever being written.
+     */
+    private fun resolveRecurringSlot(
+        groupId: GroupId,
+        recurringSeriesId: RecurringSeriesId?,
+        recurringOccurrenceDate: LocalDate?,
+    ): TabEntryEntity? {
+        if (recurringSeriesId == null && recurringOccurrenceDate == null) return null
+        if (recurringSeriesId == null || recurringOccurrenceDate == null) {
+            throw InvalidTabEntryException(
+                "recurringSeriesId and recurringOccurrenceDate must be sent together",
+            )
+        }
+
+        recurringSeriesRepository
+            .findByIdOrNull(recurringSeriesId)
+            ?.takeIf { it.groupId == groupId }
+            ?: throw InvalidTabEntryException("recurringSeriesId is not a series of this group")
+
+        return tabEntryRepository.findByRecurringSlot(recurringSeriesId, recurringOccurrenceDate)
+    }
+
     // Guards against over-length text reaching the native INSERT, where the only backstop is the DB
     // column width — an unbounded title/description would surface as a 500 instead of a clean error.
-    private fun validateEntryText(
+    // Module-visible so RecurringSeriesService validates a template exactly as a one-off entry is
+    // validated, rather than growing a second copy of the limits that could drift from these.
+    internal fun validateEntryText(
         title: String?,
         description: String?,
     ) {
@@ -807,7 +960,9 @@ class TabEntryService(
     // drive balances, so they must be non-negative, name each participant once, and reconcile to the
     // entry total. Without this a member could post negative expenses or splits that don't sum to the
     // amount and skew every balance in the group.
-    private fun validateSplitAmounts(
+    // Module-visible for the same reason as validateEntryText: a recurring template's splits are
+    // validated once at creation with exactly this rule, including the same tolerance.
+    internal fun validateSplitAmounts(
         entryType: EntryType,
         amount: BigDecimal,
         splits: List<TabEntrySplit>,
@@ -852,6 +1007,8 @@ class TabEntryService(
                 creatorId = tabEntry.creatorId,
                 originalCreatedAt = tabEntry.createdAt,
                 splitsSnapshot = tabEntry.splits.toSplitsSnapshotJson(),
+                recurringSeriesId = tabEntry.recurringSeriesId,
+                recurringOccurrenceDate = tabEntry.recurringOccurrenceDate,
             )
 
         tabEntryHistoryRepository.save(historyEntity)
@@ -960,6 +1117,19 @@ class TabEntryService(
             splitsKey = splitsDiffKey(),
         )
 }
+
+/**
+ * The outcome of one [TabEntryService.materializeOccurrence] call.
+ *
+ * [created] is `false` when the slot was already occupied — by a soft-deleted occurrence, which keeps
+ * its slot claimed forever, or by a client that promoted its offline placeholder first. The entry is
+ * returned either way; only the sweep's tally distinguishes them, so it can report rows it wrote
+ * rather than slots it considered.
+ */
+internal data class OccurrenceWrite(
+    val entry: TabEntry,
+    val created: Boolean,
+)
 
 /**
  * How the entry is divided: who is in it, on what basis, and with what input value.

@@ -82,6 +82,8 @@ fun TabEntryEntity.toTabEntry(): TabEntry {
                 version = version,
                 deletedAt = deletedAt,
                 deletedBy = deletedBy,
+                recurringSeriesId = recurringSeriesId,
+                recurringOccurrenceDate = recurringOccurrenceDate,
             )
         }
 
@@ -104,6 +106,8 @@ fun TabEntryEntity.toTabEntry(): TabEntry {
                 version = version,
                 deletedAt = deletedAt,
                 deletedBy = deletedBy,
+                recurringSeriesId = recurringSeriesId,
+                recurringOccurrenceDate = recurringOccurrenceDate,
             )
         }
 
@@ -128,6 +132,8 @@ fun TabEntryEntity.toTabEntry(): TabEntry {
                 version = version,
                 deletedAt = deletedAt,
                 deletedBy = deletedBy,
+                recurringSeriesId = recurringSeriesId,
+                recurringOccurrenceDate = recurringOccurrenceDate,
             )
         }
     }
@@ -217,6 +223,8 @@ fun TabEntryHistoryEntity.toTabEntryHistory(
                     version = version,
                     deletedAt = if (changeType == ChangeTypeDatabase.DELETED) changedAt else null,
                     deletedBy = deletedBy,
+                    recurringSeriesId = recurringSeriesId,
+                    recurringOccurrenceDate = recurringOccurrenceDate,
                 )
             }
 
@@ -239,6 +247,8 @@ fun TabEntryHistoryEntity.toTabEntryHistory(
                     version = version,
                     deletedAt = if (changeType == ChangeTypeDatabase.DELETED) changedAt else null,
                     deletedBy = deletedBy,
+                    recurringSeriesId = recurringSeriesId,
+                    recurringOccurrenceDate = recurringOccurrenceDate,
                 )
             }
 
@@ -264,6 +274,8 @@ fun TabEntryHistoryEntity.toTabEntryHistory(
                     version = version,
                     deletedAt = if (changeType == ChangeTypeDatabase.DELETED) changedAt else null,
                     deletedBy = deletedBy,
+                    recurringSeriesId = recurringSeriesId,
+                    recurringOccurrenceDate = recurringOccurrenceDate,
                 )
             }
         }

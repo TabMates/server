@@ -25,6 +25,16 @@ enum class OutgoingWebSocketMessageType {
      * group. This is the one membership change the affected party has to be told about directly.
      */
     REMOVED_FROM_GROUP,
+
+    /**
+     * One `RecurringSeriesDto` — the canonical schedule, the same shape `/api/sync` and the REST
+     * endpoints return, so the client applies it through the mapper it already has.
+     *
+     * Never carries a `requestId`: schedules are managed over REST, so there is no socket request to
+     * answer. Sent to the whole group, the editor included, because a schedule governs what every
+     * member's screen projects and not only the screen it was changed from.
+     */
+    RECURRING_SERIES_CHANGED,
     ERROR,
 
     /**

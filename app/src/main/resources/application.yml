@@ -138,6 +138,26 @@ tabmates:
     # slot serialise. This one is offset from the 03:00 token cleanups for that reason — it is not
     # on a pool of its own, and anything else put at 03:30 will queue behind it.
     sweep-cron: "0 30 3 * * *"
+  recurring-entries:
+    # On by default; still a kill switch. Turning it off stops generation and refuses the schedule
+    # endpoints, and leaves entries already written alone.
+    enabled: true
+    # Active series one member may own at a time, across every group. A series writes into other
+    # people's shared ledgers on a standing instruction, so the count is worth bounding.
+    max-active-series-per-user: 10
+    # Page size for the candidate scan, not a cap on a run — the sweep pages until candidates run
+    # out, otherwise everything after the first page would never be swept.
+    batch-size: 100
+    # Safety valves, not everyday limits. A series cannot start in the past, so there is normally at
+    # most one occurrence per series to write. These only bite after a long stretch with the feature
+    # disabled.
+    cap-occurrences: 200
+    cap-months: 24
+    # Every two hours at :15. A series still yields at most one occurrence a day; the cadence is
+    # about shrinking the gap between a due date and the entry appearing, and giving a backlog
+    # several chances to drain. Offset from the 03:00 token cleanups and the 04:00 currency-rate
+    # refresh it depends on — same single-threaded pool, so anything sharing a slot queues behind it.
+    sweep-cron: "0 15 */2 * * *"
   currency-api:
     api-key: "${CURRENCY_EXCHANGE_API_KEY}"
     base-url: "https://api.currencyapi.com"

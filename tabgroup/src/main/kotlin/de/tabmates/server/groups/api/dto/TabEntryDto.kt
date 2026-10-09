@@ -3,6 +3,7 @@ package de.tabmates.server.groups.api.dto
 import com.fasterxml.jackson.annotation.JsonSubTypes
 import com.fasterxml.jackson.annotation.JsonTypeInfo
 import de.tabmates.server.common.domain.type.GroupId
+import de.tabmates.server.common.domain.type.RecurringSeriesId
 import de.tabmates.server.common.domain.type.TabEntryId
 import java.math.BigDecimal
 import java.time.Instant
@@ -47,6 +48,16 @@ sealed class TabEntryDto {
     abstract val deletedAt: Instant?
     abstract val deletedBy: GroupParticipantDto?
 
+    /**
+     * The recurring series that produced this entry, and the slot it filled. Both null for a
+     * hand-created entry, both set for a generated one.
+     *
+     * Clients use the pair to replace the placeholder they were rendering for that slot.
+     * [recurringOccurrenceDate] is the slot and not [entryDate], which stays editable.
+     */
+    abstract val recurringSeriesId: RecurringSeriesId?
+    abstract val recurringOccurrenceDate: LocalDate?
+
     val isDeleted: Boolean get() = deletedAt != null
 
     data class Expense(
@@ -67,6 +78,8 @@ sealed class TabEntryDto {
         override val version: Int,
         override val deletedAt: Instant?,
         override val deletedBy: GroupParticipantDto?,
+        override val recurringSeriesId: RecurringSeriesId? = null,
+        override val recurringOccurrenceDate: LocalDate? = null,
     ) : TabEntryDto()
 
     data class Income(
@@ -87,6 +100,8 @@ sealed class TabEntryDto {
         override val version: Int,
         override val deletedAt: Instant?,
         override val deletedBy: GroupParticipantDto?,
+        override val recurringSeriesId: RecurringSeriesId? = null,
+        override val recurringOccurrenceDate: LocalDate? = null,
     ) : TabEntryDto()
 
     data class Settlement(
@@ -108,5 +123,7 @@ sealed class TabEntryDto {
         override val version: Int,
         override val deletedAt: Instant?,
         override val deletedBy: GroupParticipantDto?,
+        override val recurringSeriesId: RecurringSeriesId? = null,
+        override val recurringOccurrenceDate: LocalDate? = null,
     ) : TabEntryDto()
 }
