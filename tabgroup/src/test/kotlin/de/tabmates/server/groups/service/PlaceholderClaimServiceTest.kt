@@ -19,6 +19,7 @@ import de.tabmates.server.groups.infra.snapshot.SplitsSnapshotCodec
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import io.mockk.verifyOrder
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import java.math.BigDecimal
@@ -97,6 +98,23 @@ class PlaceholderClaimServiceTest {
         verify(exactly = 1) { groupParticipantRepository.delete(placeholder) }
 
         assertTrue(grp.participants.none { it.userId == placeholderId })
+    }
+
+    @Test
+    fun `entries are reassigned before their splits`() {
+        val placeholder = participant(placeholderId, UserTypeDatabase.PLACEHOLDER)
+        val grp = group(placeholderInGroup = true, placeholder = placeholder)
+        every { groupParticipantRepository.findByUserIdForUpdate(placeholderId) } returns placeholder
+        every { tabEntryHistoryRepository.findBySplitsSnapshotContaining(any(), any()) } returns emptyList()
+
+        service.reassignAndDeletePlaceholder(grp, placeholderId, claimerId)
+
+        // The entry update finds split-only entries through the placeholder's split rows to bump
+        // their lastModifiedAt; remapping the splits first would hide them from delta sync.
+        verifyOrder {
+            tabEntryRepository.reassignAllUserReferences(groupId, placeholderId, claimerId)
+            tabEntrySplitRepository.reassignParticipant(groupId, placeholderId, claimerId)
+        }
     }
 
     @Test

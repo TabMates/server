@@ -45,6 +45,8 @@ class PlaceholderClaimService(
             throw PlaceholderNotFoundException(placeholderUserId)
         }
 
+        // Entries first: their update also bumps entries the placeholder only has a split in, which
+        // it finds through the split rows the next line rewrites.
         tabEntryRepository.reassignAllUserReferences(groupId, placeholderUserId, claimerUserId)
         tabEntrySplitRepository.reassignParticipant(groupId, placeholderUserId, claimerUserId)
         tabEntryHistoryRepository.reassignAllUserReferences(groupId, placeholderUserId, claimerUserId)

@@ -108,6 +108,12 @@ interface TabEntryRepository : JpaRepository<TabEntryEntity, TabEntryId> {
         @Param("lastModifiedByUserId") lastModifiedByUserId: UserId,
     )
 
+    /**
+     * Also bumps entries where [oldUserId] only holds a split: the split rows are remapped by
+     * `TabEntrySplitRepository.reassignParticipant`, which leaves the entry's `lastModifiedAt`
+     * untouched — and that column is the whole of the delta-sync cursor. Must run before that
+     * remap, or the split subquery no longer matches.
+     */
     @Modifying
     @Query(
         """
@@ -124,7 +130,10 @@ interface TabEntryRepository : JpaRepository<TabEntryEntity, TabEntryId> {
            OR te.paidByUserId = :oldUserId
            OR te.receivedByUserId = :oldUserId
            OR te.lastModifiedByUserId = :oldUserId
-           OR te.deletedByUserId = :oldUserId)
+           OR te.deletedByUserId = :oldUserId
+           OR te.id IN (
+               SELECT s.tabEntryId FROM TabEntrySplitEntity s WHERE s.participantId = :oldUserId
+           ))
     """,
     )
     fun reassignAllUserReferences(
