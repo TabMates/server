@@ -2,7 +2,7 @@
 firebase = "9.9.0"
 flyway = "13.12.0"
 h2 = "2.5.252"
-jackson = "3.2.4"
+jackson = "3.3.0"
 jakarta = "6.1.0"
 jvm = "21"
 jwt = "0.13.0"
