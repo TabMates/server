@@ -28,7 +28,7 @@ import java.time.Duration
  * builds signed with it, then dropping the old entry; collapsing the list to a single new secret is
  * the nuclear option that invalidates every existing build at once.
  */
-@Configuration
+@Configuration(proxyBeanMethods = false)
 @ConfigurationProperties(prefix = "tabmates.client-version")
 data class ClientVersionConfig(
     var enabled: Boolean = false,

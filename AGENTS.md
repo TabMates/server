@@ -35,6 +35,8 @@ Each feature module follows `api/ → service/ → domain/ → infra/`:
 
 **Two mapper layers exist:** `infra/database/mappers/` (entity → domain) and `api/mappers/` (domain → DTO). Keep them separate.
 
+**`@ConfigurationProperties` holders are `@Configuration(proxyBeanMethods = false)`.** They are Kotlin data classes with defaulted constructor params, and Spring 7.1 refuses to CGLIB-proxy such a class — at context refresh, so it surfaces as a production boot crash, not a test failure. `ConfigurationClassEnhancementTest` (`app`) runs the enhancer over every `@Configuration` class to catch it in CI.
+
 ### Domain Type Aliases
 IDs are `typealias`es over `UUID` in `common/domain/type/` (e.g., `UserId`, `GroupId`, `TabEntryId`). Use these types instead of raw `UUID`.
 
@@ -265,7 +267,7 @@ Follow it with a write (`POST /api/auth/register-anonymous`) — validation chec
 
 ## Testing
 - JUnit 5 + MockK unit tests in `{module}/src/test/kotlin/`; run with `./gradlew test` (also part of `./gradlew build` and CI).
-- Tests cover `common` (e.g. `RabbitMqConfigTest`), `tabgroup` (e.g. `SyncServiceTest`, `TabEntryCreateIdempotencyTest`), `user` (filter/interceptor-level: `ApiKeyFilterTest`, `JwtAuthFilterTest`, `ClientVersionFilterTest`, `IpResolverTest`), `notification`, and `app` (`ClientVersionGateOrderingTest`).
+- Tests cover `common` (e.g. `RabbitMqConfigTest`), `tabgroup` (e.g. `SyncServiceTest`, `TabEntryCreateIdempotencyTest`), `user` (filter/interceptor-level: `ApiKeyFilterTest`, `JwtAuthFilterTest`, `ClientVersionFilterTest`, `IpResolverTest`), `notification`, and `app` (`ClientVersionGateOrderingTest`, `ConfigurationClassEnhancementTest`).
 - `app` tests exist only for what cannot be checked anywhere else — `ClientVersionGateOrderingTest` assembles the real `SecurityFilterChain` and pushes requests through it, because filter *order* is invisible to a unit test of any single filter. Keep logic tests in their own module.
 - Filters and interceptors are tested without a Spring context: instantiate the class directly and drive it with `MockHttpServletRequest`/`MockHttpServletResponse`/`MockFilterChain` (see `ApiKeyFilterTest`, `ClientVersionFilterTest`).
 - Shared test infrastructure (JUnit 5, MockK, Spring Test) comes from build-logic; module-specific test dependencies go in that module's `build.gradle.kts` (see `tabgroup/build.gradle.kts`: `testImplementation(libs.mockk.test)`).
