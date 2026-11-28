@@ -8,7 +8,7 @@ dependencies {
     implementation(projects.common)
 
     implementation(libs.firebase.admin.sdk)
-    implementation(libs.spring.boot.starter.amqp)
+    implementation(libs.spring.boot.starter.rabbitmq)
     implementation(libs.spring.boot.starter.data.jpa)
     implementation(libs.spring.boot.starter.data.redis)
     implementation(libs.spring.boot.starter.mail)

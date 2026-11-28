@@ -15,7 +15,12 @@ repositories {
 
 dependencyManagement {
     imports {
-        mavenBom("org.springframework.boot:spring-boot-dependencies:${libraries.findVersion("spring-boot").get()}")
+        mavenBom("org.springframework.boot:spring-boot-dependencies:${libraries.findVersion("spring-boot").get()}") {
+            // The BOM manages Kotlin too, and the plugin applies it to every configuration — including
+            // ktlint's, whose embedded compiler breaks when forced to a newer Kotlin ("Extensions storage
+            // is not registered"). Pin it to the Kotlin we compile with so stdlib and compiler agree.
+            bomProperty("kotlin.version", libraries.findVersion("kotlin").get().requiredVersion)
+        }
     }
 }
 
