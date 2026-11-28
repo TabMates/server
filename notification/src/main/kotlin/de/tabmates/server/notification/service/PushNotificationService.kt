@@ -34,19 +34,36 @@ class PushNotificationService(
     @Transactional
     fun registerDevice(
         userId: UserId,
-        token: String,
+        token: String?,
+        fid: String? = null,
         platform: DeviceToken.Platform,
         locale: String,
     ): DeviceToken {
-        val trimmedToken = token.trim()
-        val existing = deviceTokenRepository.findByToken(trimmedToken)
-
-        if (existing == null && !firebasePushNotificationService.isValidToken(trimmedToken)) {
+        val trimmedToken = token?.trim()?.takeIf { it.isNotEmpty() }
+        val trimmedFid = fid?.trim()?.takeIf { it.isNotEmpty() }
+        if (trimmedToken == null && trimmedFid == null) {
             throw InvalidDeviceTokenException()
         }
 
-        // Upsert: clients re-register the same token on login and on language change,
-        // so platform and locale must be refreshed alongside the owner.
+        // The FID identifies the installation, so it wins over the token: an installation that
+        // registered by token before it learned its FID is upgraded in place, not duplicated.
+        val byFid = trimmedFid?.let { deviceTokenRepository.findByFid(it) }
+        val byToken = trimmedToken?.let { deviceTokenRepository.findByToken(it) }
+        val existing = byFid ?: byToken
+
+        if (existing == null && !firebasePushNotificationService.isValidTarget(trimmedToken, trimmedFid)) {
+            throw InvalidDeviceTokenException()
+        }
+
+        // The token now belongs to the FID's row; drop the stale row holding it. Flush so the delete
+        // reaches the database before the update would collide on the unique token index.
+        if (byFid != null && byToken != null && byToken.id != byFid.id) {
+            deviceTokenRepository.delete(byToken)
+            deviceTokenRepository.flush()
+        }
+
+        // Upsert: clients re-register on login and on language change, so platform and locale
+        // must be refreshed alongside the owner.
         val entity =
             if (existing != null) {
                 deviceTokenRepository.save(
@@ -54,6 +71,13 @@ class PushNotificationService(
                         this.userId = userId
                         this.platform = platform.toPlatformEntity()
                         this.locale = locale
+                        // An FID registration states the installation's whole target: a client on
+                        // the FID APIs no longer uses its token, so a missing one is cleared.
+                        // A token-only registration comes from a pre-FID build and leaves fid alone.
+                        if (trimmedFid != null) {
+                            this.fid = trimmedFid
+                            this.token = trimmedToken
+                        }
                     },
                 )
             } else {
@@ -61,6 +85,7 @@ class PushNotificationService(
                     DeviceTokenEntity(
                         userId = userId,
                         token = trimmedToken,
+                        fid = trimmedFid,
                         platform = platform.toPlatformEntity(),
                         locale = locale,
                     ),
@@ -70,21 +95,23 @@ class PushNotificationService(
         return entity.toDeviceToken()
     }
 
+    // target is the device's FID or its legacy token, whichever the client holds.
     @Transactional
     fun unregisterDevice(
         userId: UserId,
-        token: String,
+        target: String,
     ) {
-        val trimmedToken = token.trim()
-        val userToken =
-            deviceTokenRepository.findByToken(trimmedToken)
+        val trimmed = target.trim()
+        val device =
+            deviceTokenRepository.findByFid(trimmed)
+                ?: deviceTokenRepository.findByToken(trimmed)
                 ?: throw InvalidDeviceTokenException()
 
-        if (userToken.userId != userId) {
+        if (device.userId != userId) {
             throw UnauthorizedException()
         }
 
-        deviceTokenRepository.deleteByToken(trimmedToken)
+        deviceTokenRepository.delete(device)
     }
 
     // Called when a user deletes their account: drop every push target they own so no
@@ -137,7 +164,7 @@ class PushNotificationService(
         val result = firebasePushNotificationService.sendNotification(notification)
 
         result.permanentFailures.forEach {
-            deviceTokenRepository.deleteByToken(it.token)
+            deviceTokenRepository.deleteById(it.id)
         }
 
         if (result.temporaryFailures.isNotEmpty() && attempt < RETRY_DELAYS_SECONDS.size) {

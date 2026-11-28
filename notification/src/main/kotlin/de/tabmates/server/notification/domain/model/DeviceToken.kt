@@ -6,7 +6,8 @@ import java.time.Instant
 data class DeviceToken(
     val id: Long,
     val userId: UserId,
-    val token: String,
+    val token: String?,
+    val fid: String? = null,
     val platform: Platform,
     val locale: String = "en",
     val createdAt: Instant = Instant.now(),

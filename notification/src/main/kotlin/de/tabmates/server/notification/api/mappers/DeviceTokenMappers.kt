@@ -8,6 +8,7 @@ fun DeviceToken.toDeviceTokenDto(): DeviceTokenDto {
     return DeviceTokenDto(
         userId = userId,
         token = token,
+        fid = fid,
         createdAt = createdAt,
     )
 }

@@ -1,5 +1,5 @@
 [versions]
-firebase = "9.9.0"
+firebase = "9.12.0"
 flyway = "13.13.0"
 h2 = "2.5.252"
 jakarta = "6.1.0"

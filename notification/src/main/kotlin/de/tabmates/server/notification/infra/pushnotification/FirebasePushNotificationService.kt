@@ -62,18 +62,22 @@ class FirebasePushNotificationService(
         }
     }
 
-    fun isValidToken(token: String): Boolean {
+    // Dry-run send: FCM checks the target without delivering anything.
+    fun isValidTarget(
+        token: String?,
+        fid: String?,
+    ): Boolean {
         val message =
             Message
                 .builder()
-                .setToken(token)
+                .setTarget(token = token, fid = fid)
                 .build()
 
         return try {
             FirebaseMessaging.getInstance().send(message, true)
             true
         } catch (e: FirebaseMessagingException) {
-            logger.warn("Failed to validate Firebase token", e)
+            logger.warn("Failed to validate Firebase device target", e)
             false
         }
     }
@@ -83,7 +87,7 @@ class FirebasePushNotificationService(
             notification.recipients.map { recipient ->
                 Message
                     .builder()
-                    .setToken(recipient.token)
+                    .setTarget(token = recipient.token, fid = recipient.fid)
                     .setNotification(
                         Notification
                             .builder()
@@ -161,6 +165,28 @@ class FirebasePushNotificationService(
         }
     }
 
+    // Prefer the FID. The token branch serves rows from builds released before FID support: remove
+    // it, and drop the token column (see docs/migrations/V3__add_device_token_fid.md), once
+    // min-supported excludes those builds and every device_tokens row has an fid.
+    private fun Message.Builder.setTarget(
+        token: String?,
+        fid: String?,
+    ): Message.Builder =
+        when {
+            fid != null -> {
+                setFid(fid)
+            }
+
+            token != null -> {
+                @Suppress("DEPRECATION")
+                setToken(token)
+            }
+
+            else -> {
+                error("Device has neither fid nor token")
+            }
+        }
+
     private fun BatchResponse.toSendResult(allDeviceTokens: List<DeviceToken>): PushNotificationSendResult {
         val succeeded = mutableListOf<DeviceToken>()
         val temporaryFailures = mutableListOf<DeviceToken>()
@@ -173,7 +199,7 @@ class FirebasePushNotificationService(
             } else {
                 val errorCode = sendResponse.exception?.messagingErrorCode
 
-                logger.warn("Failed to send push notification to token ${deviceToken.token}: $errorCode")
+                logger.warn("Failed to send push notification to device ${deviceToken.id}: $errorCode")
 
                 when (errorCode) {
                     MessagingErrorCode.UNREGISTERED,
