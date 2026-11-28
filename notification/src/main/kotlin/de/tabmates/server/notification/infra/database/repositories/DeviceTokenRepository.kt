@@ -9,7 +9,7 @@ interface DeviceTokenRepository : JpaRepository<DeviceTokenEntity, Long> {
 
     fun findByToken(token: String): DeviceTokenEntity?
 
-    fun deleteByToken(token: String): Int
+    fun findByFid(fid: String): DeviceTokenEntity?
 
     fun deleteByUserId(userId: UserId): Int
 }

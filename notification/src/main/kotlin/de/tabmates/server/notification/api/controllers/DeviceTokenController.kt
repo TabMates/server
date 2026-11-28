@@ -27,18 +27,20 @@ class DeviceTokenController(
             .registerDevice(
                 userId = requestedUserId,
                 token = body.token,
+                fid = body.fid,
                 platform = body.platform.toPlatform(),
                 locale = body.locale,
             ).toDeviceTokenDto()
     }
 
-    @DeleteMapping("/{token}")
+    // The path segment is either the device's FID or its legacy token.
+    @DeleteMapping("/{target}")
     fun unregisterDeviceToken(
-        @PathVariable("token") token: String,
+        @PathVariable("target") target: String,
     ) {
         pushNotificationService.unregisterDevice(
             userId = requestedUserId,
-            token = token,
+            target = target,
         )
     }
 }

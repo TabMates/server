@@ -5,6 +5,7 @@ import java.time.Instant
 
 data class DeviceTokenDto(
     val userId: UserId,
-    val token: String,
+    val token: String?,
+    val fid: String?,
     val createdAt: Instant,
 )

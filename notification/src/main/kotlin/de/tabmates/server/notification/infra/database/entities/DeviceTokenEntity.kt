@@ -20,6 +20,7 @@ import java.time.Instant
     indexes = [
         Index(name = "idx_device_tokens_user_id", columnList = "user_id"),
         Index(name = "idx_device_tokens_token", columnList = "token", unique = true),
+        Index(name = "idx_device_tokens_fid", columnList = "fid", unique = true),
     ],
 )
 class DeviceTokenEntity(
@@ -28,8 +29,11 @@ class DeviceTokenEntity(
     var id: Long = 0,
     @Column(nullable = false)
     var userId: UserId,
-    @Column(nullable = false)
-    var token: String,
+    // Legacy FCM registration token. Null for clients that register by FID only; at least one of
+    // token and fid is set (device_tokens_target_check).
+    var token: String?,
+    // Firebase Installation ID: the preferred send target and the installation's stable identity.
+    var fid: String? = null,
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     var platform: PlatformEntity,

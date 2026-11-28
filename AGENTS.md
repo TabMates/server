@@ -140,6 +140,9 @@ Every request to `/api/**` and `/ws/**` must declare its client version, enforce
 2. Ship clients that send the headers. Wait for the non-`pass` outcomes to drain.
 3. Flip `TABMATES_CLIENT_VERSION_ENABLED=true`. If it misfires, `SET client_version:enabled false` — do not wait on a redeploy.
 
+### Push targets
+`POST /api/notification/register` takes `fid` (Firebase Installation ID), `token` (legacy FCM registration token), or both; a `device_tokens` row holds at least one (V3). `FirebasePushNotificationService.setTarget` sends via `setFid` when the row has one and falls back to the deprecated `setToken` only for rows from pre-FID builds — that one call carries the only `@Suppress("DEPRECATION")`. Registration matches by FID first, so an installation that registered by token is upgraded in place, and an FID registration without a token clears the stored one (Firebase advises against mixing the two client APIs). `DELETE /api/notification/{target}` accepts either value. Remove the fallback and drop `token` once `min-supported` excludes pre-FID builds and no row lacks an `fid`.
+
 ### WebSocket
 Tab entry CRUD operations use raw WebSocket (not STOMP) via `TabGroupWebSocketHandler`. Messages use `IncomingWebSocketMessage`/`OutgoingWebSocketMessage` wrappers with a `type` enum discriminator and JSON `payload` string.
 

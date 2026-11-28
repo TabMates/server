@@ -1,6 +1,7 @@
 package de.tabmates.server.notification.service
 
 import de.tabmates.server.common.domain.events.tabgroup.TabGroupEvent
+import de.tabmates.server.notification.domain.exception.InvalidDeviceTokenException
 import de.tabmates.server.notification.domain.model.DeviceToken
 import de.tabmates.server.notification.domain.model.PushNotification
 import de.tabmates.server.notification.domain.model.PushNotificationSendResult
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class PushNotificationServiceTest {
@@ -39,12 +41,15 @@ class PushNotificationServiceTest {
 
     private fun entity(
         userId: UUID,
-        token: String,
+        token: String?,
         locale: String,
+        fid: String? = null,
+        id: Long = 1,
     ) = DeviceTokenEntity(
-        id = 1,
+        id = id,
         userId = userId,
         token = token,
+        fid = fid,
         platform = PlatformEntity.ANDROID,
         locale = locale,
     )
@@ -92,7 +97,149 @@ class PushNotificationServiceTest {
         assertEquals(PlatformEntity.IOS, saved.captured.platform)
         assertEquals("de", saved.captured.locale)
         // Known token: no FCM dry-run validation round trip.
-        verify(exactly = 0) { firebasePushNotificationService.isValidToken(any()) }
+        verify(exactly = 0) { firebasePushNotificationService.isValidTarget(any(), any()) }
+    }
+
+    @Test
+    fun `a new fid registration is validated and stored`() {
+        val saved = slot<DeviceTokenEntity>()
+        every { deviceTokenRepository.findByFid("fid-1") } returns null
+        every { firebasePushNotificationService.isValidTarget(null, "fid-1") } returns true
+        every { deviceTokenRepository.save(capture(saved)) } answers { firstArg() }
+
+        service.registerDevice(
+            userId = englishUserId,
+            token = null,
+            fid = " fid-1 ",
+            platform = DeviceToken.Platform.WEB,
+            locale = "en",
+        )
+
+        assertEquals("fid-1", saved.captured.fid)
+        assertEquals(null, saved.captured.token)
+    }
+
+    @Test
+    fun `an fid registration upgrades the installation's token-only row in place`() {
+        val legacy = entity(userId = englishUserId, token = "tok", locale = "en")
+        val saved = slot<DeviceTokenEntity>()
+        every { deviceTokenRepository.findByFid("fid-1") } returns null
+        every { deviceTokenRepository.findByToken("tok") } returns legacy
+        every { deviceTokenRepository.save(capture(saved)) } answers { firstArg() }
+
+        service.registerDevice(
+            userId = englishUserId,
+            token = "tok",
+            fid = "fid-1",
+            platform = DeviceToken.Platform.ANDROID,
+            locale = "en",
+        )
+
+        assertEquals(legacy.id, saved.captured.id)
+        assertEquals("fid-1", saved.captured.fid)
+        assertEquals("tok", saved.captured.token)
+        verify(exactly = 0) { firebasePushNotificationService.isValidTarget(any(), any()) }
+        verify(exactly = 0) { deviceTokenRepository.delete(any()) }
+    }
+
+    @Test
+    fun `an fid row takes over a token held by another row and drops that row`() {
+        val fidRow = entity(userId = englishUserId, token = "old-tok", fid = "fid-1", locale = "en", id = 1)
+        val staleRow = entity(userId = englishUserId, token = "new-tok", locale = "en", id = 2)
+        val saved = slot<DeviceTokenEntity>()
+        every { deviceTokenRepository.findByFid("fid-1") } returns fidRow
+        every { deviceTokenRepository.findByToken("new-tok") } returns staleRow
+        every { deviceTokenRepository.save(capture(saved)) } answers { firstArg() }
+
+        service.registerDevice(
+            userId = englishUserId,
+            token = "new-tok",
+            fid = "fid-1",
+            platform = DeviceToken.Platform.ANDROID,
+            locale = "en",
+        )
+
+        verify { deviceTokenRepository.delete(staleRow) }
+        verify { deviceTokenRepository.flush() }
+        assertEquals(1, saved.captured.id)
+        assertEquals("new-tok", saved.captured.token)
+    }
+
+    @Test
+    fun `an fid registration without a token clears the stored token`() {
+        val fidRow = entity(userId = englishUserId, token = "old-tok", fid = "fid-1", locale = "en")
+        val saved = slot<DeviceTokenEntity>()
+        every { deviceTokenRepository.findByFid("fid-1") } returns fidRow
+        every { deviceTokenRepository.save(capture(saved)) } answers { firstArg() }
+
+        service.registerDevice(
+            userId = englishUserId,
+            token = null,
+            fid = "fid-1",
+            platform = DeviceToken.Platform.ANDROID,
+            locale = "en",
+        )
+
+        assertEquals(null, saved.captured.token)
+        assertEquals("fid-1", saved.captured.fid)
+    }
+
+    @Test
+    fun `a token-only re-registration keeps the stored fid`() {
+        val fidRow = entity(userId = englishUserId, token = "tok", fid = "fid-1", locale = "en")
+        val saved = slot<DeviceTokenEntity>()
+        every { deviceTokenRepository.findByToken("tok") } returns fidRow
+        every { deviceTokenRepository.save(capture(saved)) } answers { firstArg() }
+
+        service.registerDevice(
+            userId = englishUserId,
+            token = "tok",
+            platform = DeviceToken.Platform.ANDROID,
+            locale = "de",
+        )
+
+        assertEquals("fid-1", saved.captured.fid)
+        assertEquals("tok", saved.captured.token)
+    }
+
+    @Test
+    fun `registration without any target is rejected`() {
+        assertFailsWith<InvalidDeviceTokenException> {
+            service.registerDevice(
+                userId = englishUserId,
+                token = " ",
+                fid = null,
+                platform = DeviceToken.Platform.ANDROID,
+                locale = "en",
+            )
+        }
+    }
+
+    @Test
+    fun `unregister resolves the path segment as fid first`() {
+        val fidRow = entity(userId = englishUserId, token = null, fid = "fid-1", locale = "en")
+        every { deviceTokenRepository.findByFid("fid-1") } returns fidRow
+
+        service.unregisterDevice(userId = englishUserId, target = "fid-1")
+
+        verify { deviceTokenRepository.delete(fidRow) }
+    }
+
+    @Test
+    fun `permanent failures delete the device row by id`() {
+        val failed = entity(englishUserId, token = null, fid = "fid-en", locale = "en", id = 7)
+        every { deviceTokenRepository.findByUserIdIn(any()) } returns listOf(failed)
+        every { firebasePushNotificationService.sendNotification(any()) } answers {
+            PushNotificationSendResult(
+                succeeded = emptyList(),
+                temporaryFailures = emptyList(),
+                permanentFailures = firstArg<PushNotification>().recipients,
+            )
+        }
+
+        service.sendTabGroupEventNotifications(entryAdded())
+
+        verify { deviceTokenRepository.deleteById(7) }
     }
 
     @Test
