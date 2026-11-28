@@ -2,7 +2,6 @@
 firebase = "9.9.0"
 flyway = "13.13.0"
 h2 = "2.5.252"
-jackson = "3.2.4"
 jakarta = "6.1.0"
 jvm = "21"
 jwt = "0.13.0"
@@ -48,8 +47,9 @@ jwt-api = { module = "io.jsonwebtoken:jjwt-api", version.ref = "jwt" }
 jwt-impl = { module = "io.jsonwebtoken:jjwt-impl", version.ref = "jwt" }
 jwt-jackson = { module = "io.jsonwebtoken:jjwt-jackson", version.ref = "jwt" }
 
-# Jackson
-jackson-module-kotlin = { module = "tools.jackson.module:jackson-module-kotlin", version.ref = "jackson" }
+# Jackson — version managed by the Spring Boot BOM. Do not pin it here: the BOM overrides the pin on
+# every transitive consumer anyway, so a pin only skews `common` against the databind it runs on.
+jackson-module-kotlin = { module = "tools.jackson.module:jackson-module-kotlin" }
 
 # Kotlin
 dependency-management-plugin = { module = "io.spring.gradle:dependency-management-plugin", version.ref = "spring-dependency-management" }
