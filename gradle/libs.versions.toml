@@ -12,7 +12,7 @@ ktlint = "14.2.0"
 ktlint-version = "1.8.0"
 mockito-kotlin = "6.4.0"
 mockk = "1.14.12"
-spring-boot = "4.1.2"
+spring-boot = "4.2.0"
 spring-dependency-management = "1.1.7"
 springdoc = "3.2.1"
 springmockk = "5.0.1"
@@ -25,7 +25,7 @@ spring-boot-flyway = { module = "org.springframework.boot:spring-boot-flyway" }
 spring-boot-processor = { module = "org.springframework.boot:spring-boot-configuration-processor" }
 spring-boot-starter = { module = "org.springframework.boot:spring-boot-starter" }
 spring-boot-starter-actuator = { module = "org.springframework.boot:spring-boot-starter-actuator" }
-spring-boot-starter-amqp = { module = "org.springframework.boot:spring-boot-starter-amqp" }
+spring-boot-starter-rabbitmq = { module = "org.springframework.boot:spring-boot-starter-rabbitmq" }
 spring-boot-starter-crypto = { module = "org.springframework.security:spring-security-crypto" }
 spring-boot-starter-data-jpa = { module = "org.springframework.boot:spring-boot-starter-data-jpa" }
 spring-boot-starter-data-redis = { module = "org.springframework.boot:spring-boot-starter-data-redis" }
