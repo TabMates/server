@@ -8,7 +8,7 @@
 # .github/workflows/release-pipeline.yml. Keep the runtime stage of the two in step.
 
 # Stage 1: Build stage
-FROM gradle:9.9-jdk21 AS build
+FROM gradle:9.9-jdk25 AS build
 
 # Set working directory
 WORKDIR /app

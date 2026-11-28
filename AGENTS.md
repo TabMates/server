@@ -261,7 +261,7 @@ Follow it with a write (`POST /api/auth/register-anonymous`) — validation chec
 ## Code Style
 - **ktlint** with experimental rules enabled; runs automatically on build
 - Kotlin compiler flags: `-Xjsr305=strict` (strict null-safety for Java interop)
-- JVM target: 21
+- JVM target: 25
 
 ## Testing
 - JUnit 5 + MockK unit tests in `{module}/src/test/kotlin/`; run with `./gradlew test` (also part of `./gradlew build` and CI).

@@ -104,7 +104,7 @@ deployment still works after changing a migration — pair it with `down -v` for
 
 Only needed to build and run outside Docker:
 
-- JDK 21+
+- JDK 25+
 - PostgreSQL
 - Redis
 - RabbitMQ
