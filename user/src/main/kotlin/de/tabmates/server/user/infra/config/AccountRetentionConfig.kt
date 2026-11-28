@@ -10,7 +10,7 @@ import org.springframework.context.annotation.Configuration
  * [enabled] defaults to off: this job deletes PII irreversibly, so it has to be turned on
  * deliberately per environment rather than starting the moment the image ships.
  */
-@Configuration
+@Configuration(proxyBeanMethods = false)
 @ConfigurationProperties(prefix = "tabmates.account-retention")
 data class AccountRetentionConfig(
     /** Kill switch. Off means the sweep returns immediately without touching the database. */

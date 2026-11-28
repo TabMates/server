@@ -3,7 +3,7 @@ package de.tabmates.server.notification.infra.config
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.context.annotation.Configuration
 
-@Configuration
+@Configuration(proxyBeanMethods = false)
 @ConfigurationProperties(prefix = "tabmates.email.quota")
 data class EmailQuotaConfig(
     /** Hard daily limit advertised by the email provider. */
